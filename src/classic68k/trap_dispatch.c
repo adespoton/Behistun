@@ -496,6 +496,18 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA879:   /* ScrollRect: scroll rectangle. */
+	case 0xA87A:   /* CopyBits: copy bits. */
+	case 0xA87B:   /* CopyMask: copy mask. */
+	case 0xA87C:   /* SetPortBits: set port bits. */
+	case 0xA87D:   /* CalcMask: calculate mask. */
+	case 0xA87E:   /* SeedFill: seed fill. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Sound Manager traps (DARLING: Darling's CarbonSound serves these
 	   via guest_call). */
 	switch (word) {
