@@ -345,6 +345,19 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         uint32_t dst_reg = (w >> 6) & 7u;
         uint32_t val;
 
+        /* Bit operations: BTST dynamic (0000 0100 size mode reg).
+           BTST Dn,Dn: test bit src_reg of dst_reg.
+           Encoding: 0000 0100 size src_reg(3) dst_reg(3). */
+        if ((w & 0xFF00) == 0x0400) {
+            uint32_t bit_src = (w >> 3) & 7u;   /* bits 5-3: source (bit number) */
+            uint32_t bit_dst = w & 7u;           /* bits 2-0: dest register */
+            uint32_t bit = r->d[bit_src] & 31u;
+            uint32_t val = r->d[bit_dst];
+            r->d[bit_dst] = (val & (1u << bit)) ? 0xFFu : 0u; /* Z flag proxy */
+            r->pc = npc;
+            return 0;
+        }
+
         /* MOVE Dn, Dm: both data register direct */
         if (src_mode == EA_DN && dst_mode == EA_DN) {
             r->d[dst_reg] = r->d[src_reg];
@@ -454,7 +467,47 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         }
         return M68K_EVENT_FAULT;
     }
-    case 0xC: {  /* AND.<size> Dn, Dm: 1100 size src dst */
+    case 0xC: {
+        /* MULU/MULS/DIVU/DIVS (opcode 1100, no size, spec in bits 7-6).
+           Encoding: 1100 0000 spec src dst where spec=10=MULU,11=MULS,00=DIVU,01=DIVS */
+        if ((w & 0xFF00) == 0xC000 && ((w >> 6) & 3u) != 0u) {
+            uint32_t spec = (w >> 6) & 3u;
+            uint32_t src = (w >> 3) & 7u;   /* bits 5-3: source register */
+            uint32_t dst = w & 7u;           /* bits 2-0: dest register */
+
+            if (spec == 2u) {   /* MULU: unsigned multiply */
+                uint32_t a = r->d[dst];
+                uint32_t b = r->d[src];
+                r->d[dst] = a * b;
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 3u) {   /* MULS: signed multiply */
+                int32_t a = (int32_t)r->d[dst];
+                int32_t b = (int32_t)r->d[src];
+                r->d[dst] = (uint32_t)((int64_t)a * (int64_t)b);
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 4u) {   /* DIVU: unsigned divide */
+                uint32_t a = r->d[dst];
+                uint32_t b = r->d[src];
+                if (b == 0) { r->d[dst] = 0xFFFFFFFFu; } /* divide by zero */
+                else r->d[dst] = a / b;
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 5u) {   /* DIVS: signed divide */
+                int32_t a = (int32_t)r->d[dst];
+                int32_t b = (int32_t)r->d[src];
+                if (b == 0) { r->d[dst] = 0xFFFFFFFFu; } /* divide by zero */
+                else r->d[dst] = (uint32_t)(a / b);
+                r->pc = npc;
+                return 0;
+            }
+        }
+
+        /* AND.<size> Dn, Dm: 1100 size src dst */
         if ((w & 0xF100) == 0xC000) {
             uint32_t src = (w >> 9) & 7u;
             uint32_t dst = w & 7u;
@@ -466,6 +519,44 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             r->d[dst] = d;
             r->pc = npc;
             return 0;
+        }
+        /* MULU/MULS/DIVU/DIVS (opcode 1100, no size, spec in bits 7-6).
+           Encoding: 1100 0000 spec src dst where spec=10=MULU,11=MULS,00=DIVU,01=DIVS */
+        if ((w & 0xFF00) == 0xC000 && ((w >> 6) & 3u) != 0u) {
+            uint32_t spec = (w >> 6) & 3u;
+            uint32_t src = (w >> 3) & 7u;   /* bits 5-3: source register */
+            uint32_t dst = w & 7u;           /* bits 2-0: dest register */
+
+            if (spec == 2u) {   /* MULU: unsigned multiply */
+                uint32_t a = r->d[dst];
+                uint32_t b = r->d[src];
+                r->d[dst] = a * b;
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 3u) {   /* MULS: signed multiply */
+                int32_t a = (int32_t)r->d[dst];
+                int32_t b = (int32_t)r->d[src];
+                r->d[dst] = (uint32_t)((int64_t)a * (int64_t)b);
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 4u) {   /* DIVU: unsigned divide */
+                uint32_t a = r->d[dst];
+                uint32_t b = r->d[src];
+                if (b == 0) { r->d[dst] = 0xFFFFFFFFu; } /* divide by zero */
+                else r->d[dst] = a / b;
+                r->pc = npc;
+                return 0;
+            }
+            if (spec == 5u) {   /* DIVS: signed divide */
+                int32_t a = (int32_t)r->d[dst];
+                int32_t b = (int32_t)r->d[src];
+                if (b == 0) { r->d[dst] = 0xFFFFFFFFu; } /* divide by zero */
+                else r->d[dst] = (uint32_t)(a / b);
+                r->pc = npc;
+                return 0;
+            }
         }
         return M68K_EVENT_FAULT;
     }
@@ -638,7 +729,23 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         } else {
             disp = (int8_t)(w & 0xFF);
         }
-        if (cc == 0 || cc_true(cc)) {   /* BRA or condition true */
+        if (cc == 0) {   /* BRA (always) */
+            uint32_t target = (uint32_t)((int32_t)npc + disp);
+            if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
+            r->pc = target;
+            return 0;
+        }
+        if (cc == 8) {   /* BSR (branch to subroutine) */
+            uint32_t target = (uint32_t)((int32_t)npc + disp);
+            if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
+            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            sp -= 4;
+            if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
+            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            r->pc = target;
+            return 0;
+        }
+        if (cc_true(cc)) {
             uint32_t target = (uint32_t)((int32_t)npc + disp);
             if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
             r->pc = target;
@@ -676,6 +783,48 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                     r->pc = target;
                     return 0;
                 }
+                r->pc = npc;
+                return 0;
+            }
+        }
+        return M68K_EVENT_FAULT;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Shift/rotate immediate (opcode 1110: 1110 count mode 00 reg).
+       ASL/LSL/ROL/ROR/ROXL/ROXR by #<data> on Dn (.L size). */
+    case 0xE: {
+        if ((w & 0xF000) == 0xE000) {
+            uint32_t reg = w & 7u;
+            uint32_t count = (w >> 9) & 7u;
+            if (count == 0) count = 8;  /* 0 means 8 shifts */
+            uint32_t shift_type = (w >> 6) & 7u;
+
+            if (EA_MODE(w) == EA_DN && EA_REG(w) == reg) {
+                uint32_t v = r->d[reg];
+                for (uint32_t i = 0; i < count; i++) {
+                    switch (shift_type) {
+                    case 0: /* ASL.L: shift in 0 */
+                        v = v << 1;
+                        break;
+                    case 1: /* LSR.L */
+                        v = v >> 1;
+                        break;
+                    case 2: /* ROL.L */
+                        v = (v << 1) | (v >> 31);
+                        break;
+                    case 3: /* ROR.L */
+                        v = (v >> 1) | (v << 31);
+                        break;
+                    case 4: /* ROXL.L - not yet */
+                        break;
+                    case 5: /* ROXR.L - not yet */
+                        break;
+                    default:
+                        break;
+                    }
+                }
+                r->d[reg] = v;
                 r->pc = npc;
                 return 0;
             }

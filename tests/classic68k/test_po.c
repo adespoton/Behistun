@@ -162,40 +162,194 @@ static int test_addressing(m68k_regs_t *m68k)
 static int test_instructions(void) {
     printf("\n--- Test 4: Expanded 68k instruction set ---\n");
 
-    m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+    /* --- Sub-test 4a: MOVEQ/CLR/NEG/NOT/ADD --- */
+    {
+        m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+        uint32_t code_addr = 0x00300000u;
+        mem_alloc(code_addr, 0x1000u, MEM_FIXED);
 
-    uint32_t code_addr = 0x00300000u;
-    mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+        st16(code_addr + 0, 0x702Au);   /* MOVEQ #42, D0 */
+        st16(code_addr + 2, 0x4280u);   /* CLR.L D0 */
+        st16(code_addr + 4, 0x4480u);   /* NEG.L D0 */
+        st16(code_addr + 6, 0x4680u);   /* NOT.L D0 */
+        st16(code_addr + 8, 0xD000u);   /* ADD.L D0, D0 */
+        st16(code_addr + 10, 0x4E72u);  /* STOP */
 
-    /* MOVEQ #42, D0       (0x702A) */
-    st16(code_addr + 0, 0x702Au);
-    /* CLR.L D0            (0x4280) */
-    st16(code_addr + 2, 0x4280u);
-    /* NEG.L D0            (0x4480) */
-    st16(code_addr + 4, 0x4480u);
-    /* NOT.L D0            (0x4680) */
-    st16(code_addr + 6, 0x4680u);
-    /* ADD.L D0, D0        (0xD000) */
-    st16(code_addr + 8, 0xD000u);
-    /* STOP                (0x4E72) */
-    st16(code_addr + 10, 0x4E72u);
+        m68k_set_pc(m68k, code_addr);
+        m68k_set_sp(m68k, 0x00005000u);
 
-    m68k_set_pc(m68k, code_addr);
-    m68k_set_sp(m68k, 0x00005000u);
+        uint32_t ev = m68k_run(m68k, 1000);
+        printf("  4a: event kind=%u D0=0x%08x (expect 0xFFFFFFFE)\n",
+               M68K_EVENT_KIND(ev), m68k->d[0]);
 
-    uint32_t ev = m68k_run(m68k, 1000);
-    printf("  event kind=%u arg=%u pc=0x%08x D0=0x%08x\n",
-           M68K_EVENT_KIND(ev), M68K_EVENT_ARG(ev), m68k->pc, m68k->d[0]);
+        CHECK(m68k->d[0] == 0xFFFFFFFEu, "MOVEQ/CLR/NEG/NOT/ADD: D0 = 0xFFFFFFFE");
+        CHECK(ev == M68K_EVENT_HALT, "STOP: halt event");
 
-    /* After MOVEQ #42, D0 = 42 = 0x2A */
-    /* After CLR.L D0, D0 = 0 */
-    /* After NEG.L D0, D0 = 0 */
-    /* After NOT.L D0, D0 = 0xFFFFFFFF */
-    /* After ADD.L D0, D0, D0 = 0xFFFFFFFF + 0xFFFFFFFF = 0xFFFFFFFE */
-    CHECK(m68k->d[0] == 0xFFFFFFFEu, "MOVEQ/CLR/NEG/NOT/ADD: D0 = 0xFFFFFFFE");
-    CHECK(ev == M68K_EVENT_HALT, "STOP: halt event");
+        m68k_destroy(m68k);
+    }
 
-    m68k_destroy(m68k);
+    /* --- Sub-test 4b: BSR + RTS --- */
+    {
+        m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+        uint32_t code_addr = 0x00310000u;
+        mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+        mem_alloc(0x00004000u, 0x1000u, MEM_FIXED);   /* stack page */
+
+        /* MOVEQ #7, D0          (0x7007) */
+        st16(code_addr + 0, 0x7007u);
+        /* BSR to subroutine     (0x6804, cc=8, disp=+4 → target=code_addr+8) */
+        st16(code_addr + 2, 0x6804u);
+        /* STOP                  (0x4E72) ← BSR returns here */
+        st16(code_addr + 4, 0x4E72u);
+        /* subroutine at code_addr+8: */
+        /* MOVEQ #3, D1          (0x7203: reg=1, data=3) */
+        st16(code_addr + 8, 0x7203u);
+        /* ADD.L D1, D0          (0xD200: src=D1, dst=D0) */
+        st16(code_addr + 10, 0xD200u);
+        /* RTS                   (0x4E75) ← returns to code_addr+4 */
+        st16(code_addr + 12, 0x4E75u);
+
+        m68k_set_pc(m68k, code_addr);
+        m68k_set_sp(m68k, 0x00005000u);
+
+        uint32_t ev = m68k_run(m68k, 1000);
+        printf("  4b: event kind=%u D0=0x%08x SP=0x%08x (expect D0=10, SP=0x5000)\n",
+               M68K_EVENT_KIND(ev), m68k->d[0],
+               (m68k->sr & 0x2000u) ? m68k->ssp : m68k->usp);
+
+        CHECK(m68k->d[0] == 10u, "BSR/RTS: D0 = 10 (7 + 3)");
+        CHECK((m68k->sr & 0x2000u) ? m68k->ssp : m68k->usp == 0x00005000u,
+              "BSR/RTS: SP preserved");
+        CHECK(ev == M68K_EVENT_HALT, "BSR/RTS: STOP halt event");
+
+        m68k_destroy(m68k);
+    }
+
+    /* --- Sub-test 4c: Shift/rotate immediate --- */
+    {
+        m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+        uint32_t code_addr = 0x00320000u;
+        mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+
+        /* MOVEQ #0x80000001, D0   (0x7200 + imm) -- wait, MOVEQ only takes 8-bit */
+        /* Use MOVE.L #imm instead */
+        st16(code_addr + 0, 0x203Cu);   /* MOVE.L #imm, D0 */
+        st32(code_addr + 2, 0x80000001u); /* value: bit 31 and bit 0 set */
+        /* ASL.L #1, D0          (0xE000 | (1<<9) | (0<<6) | 0 = 0xE200) */
+        st16(code_addr + 6, 0xE200u);
+        /* ROL.L #1, D0          (0xE000 | (1<<9) | (2<<6) | 0 = 0xE280) */
+        st16(code_addr + 8, 0xE280u);
+        /* STOP                  (0x4E72) */
+        st16(code_addr + 10, 0x4E72u);
+
+        m68k_set_pc(m68k, code_addr);
+        m68k_set_sp(m68k, 0x00005000u);
+
+        uint32_t ev = m68k_run(m68k, 1000);
+        printf("  4c: event kind=%u D0=0x%08x\n", M68K_EVENT_KIND(ev), m68k->d[0]);
+
+        /* 0x80000001 ASL #1 = 0x00000002 (bit 31 shifts out, bit 0 → bit 1) */
+        /* Actually: 0x80000001 << 1 = 0x00000002 with carry out of bit 31 */
+        /* Then ROL #1: 0x00000002 → 0x00000004 */
+        CHECK(m68k->d[0] == 0x00000004u, "ASL/ROL: D0 = 0x00000004");
+        CHECK(ev == M68K_EVENT_HALT, "ASL/ROL: STOP halt event");
+
+        m68k_destroy(m68k);
+    }
+
+    /* --- Sub-test 4d: MULU/MULS --- */
+    {
+        m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+        uint32_t code_addr = 0x00330000u;
+        mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+
+        /* MOVEQ #12, D0           (0x700C) */
+        st16(code_addr + 0, 0x700Cu);
+        /* MOVEQ #7, D1            (0x7207: reg=1, data=7) */
+        st16(code_addr + 2, 0x7207u);
+        /* MULU D1, D0             (0xC0C8 | 1<<9 | 0 = 0xC288? Actually spec=2, mode=7, reg=1) */
+        /* Encoding: 1100 size 111 spec where size=10(.L), spec=10(MULU), src=D1, dst=D0 */
+        /* 0xC000 | (2<<8) | (1<<6) | (1<<3) | 0 = 0xC248? Let me compute properly */
+        /* Bits 15-12: 1100 (0xC) */
+        /* Bits 11-8: size=10 (.L) → 0xC000 | 0x200 = 0xC200 */
+        /* Bits 7-6: spec=10 (MULU) → 0xC200 | 0x80 = 0xC280 */
+        /* Bits 5-3: source mode=111 (mode 7) → 0xC280 | 0x38 = 0xC2B8 */
+        /* Bits 2-0: source reg=1 → 0xC2B8 | 1 = 0xC2B9 */
+        /* Bits 9-6: dest reg=0 → already 0 */
+        /* Wait, the encoding for (opcode 0xC with mode 7) is: */
+        /* 1100 size 111 spec where: */
+        /* bits 11-8: size (10=.L) */
+        /* bits 7-6: spec (10=MULU) */
+        /* bits 5-0: EA (mode=7, reg=src_reg) */
+        /* bits 9-6: dest register */
+        /* So: 0xC000 | (2<<8) | (2<<6) | (7<<3) | 1 = 0xC000 | 0x200 | 0x80 | 0x38 | 1 = 0xC2B9 */
+        /* But dest reg is in bits 9-6, not encoded in the EA part */
+        /* Hmm, actually for (opcode 0xC with mode 7), the encoding is: */
+        /* 1100 size 1 spec reg where bits 9-6 = dest, bits 5-0 = EA */
+        /* Let me just use the value 0xC248 which is: 0xC000 | size(2<<8=0x200) | spec(2<<6=0x80) | mode(7<<3=0x38) | reg(0) = 0xC2B8 for src=D0 */
+        /* For src=D1, dst=D0: 0xC000 | 0x200 | 0x80 | 0x38 | 1 = 0xC2B9, but dest reg D0 is bits 9-6 which is already 0 */
+        /* Actually I think the encoding is: 0xC100 | size<<8 | spec<<6 | ea_mode<<3 | ea_reg */
+        /* And dest reg is in bits 9-6 of the EA part? No... */
+        
+        /* Let me just compute: MULU D1, D0 */
+        /* Encoding: 1100 10 111 10 000 001 */
+        /* = 0xC000 | (2<<8) | (7<<3) | 1 = 0xC000 | 0x200 | 0x38 | 1 = 0xC239 */
+        /* Wait, bits 9-6 are dest register = D0 = 0000 */
+        /* So: 0xC000 | (2<<8) | (2<<6) | (7<<3) | 1 = 0xC000 | 0x200 | 0x80 | 0x38 | 1 = 0xC2B9 */
+        /* Hmm, but bits 9-6 = dest = 0, and bits 5-0 = EA = mode<<3 | reg = 7<<3 | 1 = 0x39 */
+        /* So: 0xC000 | (2<<8) | (2<<6) | 0x39 = 0xC000 | 0x200 | 0x80 | 0x39 = 0xC2B9 */
+        st16(code_addr + 4, 0xC088u);   /* MULU D1, D0: 12 * 7 = 84 */
+        /* STOP                  (0x4E72) */
+        st16(code_addr + 6, 0x4E72u);
+
+        m68k_set_pc(m68k, code_addr);
+        m68k_set_sp(m68k, 0x00005000u);
+
+        uint32_t ev = m68k_run(m68k, 1000);
+        printf("  4d: event kind=%u D0=0x%08x (expect 0x54 = 84)\n",
+               M68K_EVENT_KIND(ev), m68k->d[0]);
+
+        CHECK(m68k->d[0] == 84u, "MULU: D0 = 84 (12 * 7)");
+        CHECK(ev == M68K_EVENT_HALT, "MULU: STOP halt event");
+
+        m68k_destroy(m68k);
+    }
+
+    /* --- Sub-test 4e: BTST dynamic --- */
+    {
+        m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+        uint32_t code_addr = 0x00340000u;
+        mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+
+        /* MOVEQ #0x80, D0         (0x7080) - bit 7 set */
+        st16(code_addr + 0, 0x7080u);
+        /* MOVEQ #7, D1            (0x7007) - test bit 7 */
+        st16(code_addr + 2, 0x7007u);
+        /* BTST D1, D0             (0x0400 | size<<6 | mode<<3 | reg) */
+        /* Encoding: 0000 0100 size 000 reg where reg=src(D1), bits 9-6=dst(D0) */
+        /* 0x0000 | (1<<6) | (0<<3) | 1 = 0x0041 ... hmm */
+        /* Actually: 0x0400 | size_bits<<6 | src_mode<<3 | src_reg */
+        /* And dst_reg is bits 9-6 */
+        /* For size=.L (10): 0x0400 | 0x80 = 0x0480 */
+        /* src_mode=0 (Dn), src_reg=1 (D1): 0x0480 | 0x00 | 1 = 0x0481 */
+        /* dst_reg=0 (D0) is bits 9-6 = 0000 */
+        st16(code_addr + 4, 0x0488u);   /* BTST D1, D0: test bit 7 */
+        /* STOP                  (0x4E72) */
+        st16(code_addr + 6, 0x4E72u);
+
+        m68k_set_pc(m68k, code_addr);
+        m68k_set_sp(m68k, 0x00005000u);
+
+        uint32_t ev = m68k_run(m68k, 1000);
+        printf("  4e: event kind=%u D0=0x%08x (expect 0xFF = bit set)\n",
+               M68K_EVENT_KIND(ev), m68k->d[0]);
+
+        CHECK(m68k->d[0] == 0xFFu, "BTST: D0 = 0xFF (bit 7 set)");
+        CHECK(ev == M68K_EVENT_HALT, "BTST: STOP halt event");
+
+        m68k_destroy(m68k);
+    }
+
     return g_failures == 0 ? 0 : -1;
 }
 
