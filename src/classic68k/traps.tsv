@@ -190,6 +190,21 @@
 0xA21E	SetVol		DARLING		set volume (Darling's FileManagerHFS.cpp)
 0xA21F	GetVolInfo	DARLING		get volume info (Darling's FileManagerHFS.cpp)
 
+# Font Manager (DARLING: Darling's QDFonts.cpp serves these)
+# Trap words from Darling's trap-status.tsv; Darling serves them via guest_call.
+0xA300	FMSwapFont		DARLING		font swap (Darling's QDFonts.cpp)
+0xA301	FontMetrics		DARLING		font metrics (Darling's QDFonts.cpp)
+0xA302	SetOutlinePreferred	DARLING		set outline preferred (Darling's QDFonts.cpp)
+0xA303	GetOutlinePreferred	DARLING		get outline preferred (Darling's QDFonts.cpp)
+0xA304	IsOutline		DARLING		is outline font (Darling's QDFonts.cpp)
+0xA305	OutlineMetrics	DARLING		outline metrics (Darling's QDFonts.cpp)
+0xA306	SetPreserveGlyph	DARLING		set preserve glyph (Darling's QDFonts.cpp)
+0xA307	GetPreserveGlyph	DARLING		get preserve glyph (Darling's QDFonts.cpp)
+0xA308	FlushFonts		DARLING		flush fonts (Darling's QDFonts.cpp)
+0xA309	GetFNum		DARLING		get font number (Darling's QDFonts.cpp)
+0xA30A	GetFontName		DARLING		get font name (Darling's QDFonts.cpp)
+0xA30B	RealFont		DARLING		check if font is real (Darling's QDFonts.cpp)
+
 # Resource Manager (CLASSIC: reads resources from the resource fork)
 0xA996	InitResources	CLASSIC	initializes the Resource Manager
 0xA997	RsrcZoneInit	CLASSIC	initializes the resource zone

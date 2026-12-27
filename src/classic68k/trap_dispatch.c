@@ -435,6 +435,24 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA300:   /* FMSwapFont: font swap. */
+	case 0xA301:   /* FontMetrics: font metrics. */
+	case 0xA302:   /* SetOutlinePreferred: set outline preferred. */
+	case 0xA303:   /* GetOutlinePreferred: get outline preferred. */
+	case 0xA304:   /* IsOutline: is outline font. */
+	case 0xA305:   /* OutlineMetrics: outline metrics. */
+	case 0xA306:   /* SetPreserveGlyph: set preserve glyph. */
+	case 0xA307:   /* GetPreserveGlyph: get preserve glyph. */
+	case 0xA308:   /* FlushFonts: flush fonts. */
+	case 0xA309:   /* GetFNum: get font number. */
+	case 0xA30A:   /* GetFontName: get font name. */
+	case 0xA30B:   /* RealFont: check if font is real. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */
