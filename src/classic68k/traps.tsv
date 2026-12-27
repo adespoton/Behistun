@@ -12,7 +12,6 @@
 
 # Trap Manager address calls (all CLASSIC: implemented by the runtime)
 0xA015	GetToolTrapAddress	CLASSIC	reads the Toolbox trap table
-0xA016	GetTrapAddress	CLASSIC	reads the Toolbox trap table
 0xA017	GetOSTrapAddress	CLASSIC	reads the OS trap table
 0xA01D	SetToolTrapAddress	CLASSIC	writes the Toolbox trap table
 0xA01E	SetTrapAddress	CLASSIC	writes the Toolbox trap table
@@ -177,44 +176,6 @@
 0xA9D6	StopAlert	TODO	displays a stop alert
 0xA9D5	NoteAlert	TODO	displays a note alert
 0xA9D7	CautionAlert	TODO	displays a caution alert
-
-# DARLING traps (forwarded to translated 10.6 PPC API via guest_call).
-# These are classic Mac OS Toolbox APIs implemented by translated PPC code.
-# The trap word low byte is used as the PPC function index in the bridge.
-0xA002	DFSCall		DARLING		Distributed File System call
-0xA02C	UnloadScrap	DARLING		Unload scrap from desk accessory
-0xA033	LoadScrap		DARLING		Load scrap into desk accessory
-0xA04C	Punt		DARLING		Punt (not implemented)
-0xA050	DBGetEnv		DARLING		Get debugging environment
-0xA05A	Eject		DARLING		Eject volume
-0xA05B	OffLine		DARLING		Take volume offline
-0xA062	UnloadSeg		DARLING		Unload code segment
-0xA066	CloseDeskAcc	DARLING		Close desk accessory
-0xA067	OpenDeskAcc	DARLING		Open desk accessory
-0xA06A	FreeMem		DARLING		Return free memory
-0xA06B	MaxMem		DARLING		Return maximum memory block
-0xA06C	ReserveMem		DARLING		Reserve memory block
-0xA06D	SetApplLimit	DARLING		Set application limit
-0xA06E	BlockMove		DARLING		Move block of memory
-0xA06F	HPurge		DARLING		Purge handle
-0xA070	HNoPurge		DARLING		Mark handle unpurgeable
-0xA071	SetGrowZone	DARLING		Set grow zone function
-0xA073	MemError		DARLING		Return memory error
-0xA074	MoreMasters		DARLING		Allocate master pointer block
-0xA075	MoreMastersPt	DARLING		Allocate master pointer block at address
-0xA076	TopMem		DARLING		Return top of application memory
-0xA080	CloseP		DARLING		Close printer driver
-0xA081	OpenP		DARLING		Open printer driver
-0xA082	PrClose		DARLING		Close printing
-0xA083	PrOpen		DARLING		Open printing
-0xA084	PrOpenDoc		DARLING		Open printing document
-0xA085	PrOpenPage		DARLING		Open printing page
-0xA086	PrCloseDoc		DARLING		Close printing document
-0xA087	PrClosePage		DARLING		Close printing page
-0xA088	PrDefault		DARLING		Default print settings
-0xA089	PrSetError	DARLING		Set print error
-0xA08A	PrError		DARLING		Return print error
-0xA08B	PrPicFile		DARLING		Print picture file
 
 # Code Fragment Manager (CFM) (CLASSIC: stub handlers for PEF containers).
 # CFM applications are identified by a 'cfrg' resource; their code lives in

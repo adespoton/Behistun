@@ -465,7 +465,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	/* Trap Manager address calls (CLASSIC: read/write trap tables). */
 	switch (word) {
 	case 0xA015:   /* GetToolTrapAddress: D0 = trap address. */
-	case 0xA016:   /* GetTrapAddress */
 	case 0xA017:   /* GetOSTrapAddress */
 		r->d[0] = (uint32_t)word;
 		return 0;
