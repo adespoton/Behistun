@@ -438,18 +438,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
 	   via guest_call). */
 	switch (word) {
-	case 0xA300:   /* FMSwapFont: font swap. */
-	case 0xA301:   /* FontMetrics: font metrics. */
-	case 0xA302:   /* SetOutlinePreferred: set outline preferred. */
-	case 0xA303:   /* GetOutlinePreferred: get outline preferred. */
-	case 0xA304:   /* IsOutline: is outline font. */
-	case 0xA305:   /* OutlineMetrics: outline metrics. */
-	case 0xA306:   /* SetPreserveGlyph: set preserve glyph. */
-	case 0xA307:   /* GetPreserveGlyph: get preserve glyph. */
-	case 0xA308:   /* FlushFonts: flush fonts. */
-	case 0xA309:   /* GetFNum: get font number. */
-	case 0xA30A:   /* GetFontName: get font name. */
-	case 0xA30B:   /* RealFont: check if font is real. */
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
@@ -563,6 +551,18 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* QuickDraw text traps (DARLING: Darling's QD serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA85F:   /* TextWidth: text width. */
+	case 0xA860:   /* MeasureText: measure text. */
+	case 0xA861:   /* StringWidth: string width. */
+	case 0xA862:   /* CharWidth: character width. */
+	case 0xA863:   /* DrawChar: draw character. */
+	case 0xA864:   /* DrawText: draw text. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
 	   via guest_call). */
 	switch (word) {
@@ -637,6 +637,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	/* Sound Manager traps (DARLING: Darling's CarbonSound serves these
 	   via guest_call). */
 	switch (word) {
+	case 0xA400:   /* SysBeep: system beep. */
 	case 0xA401:   /* SndNewChannel: sound channel. */
 	case 0xA402:   /* SndDisposeChannel: dispose sound channel. */
 	case 0xA403:   /* SndDoCommand: sound command. */
