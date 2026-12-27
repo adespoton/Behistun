@@ -1,0 +1,56 @@
+# classic68k trap registry (Phase 3)
+# Tab-separated: word  name  status  note
+# status: CLASSIC | DARLING | TODO | ABSENT | UNSUPPORTED
+#
+# CLASSIC  = served by the classic runtime itself (Memory Manager,
+#            Segment Loader, low-memory globals, A5 world, jump table)
+# DARLING  = forwarded through a verified translated 10.6 PPC API
+# TODO     = exists on the target system but not yet served; returns
+#            unimpErr (-4) via a reporting stub
+# ABSENT   = does not exist on the target system; shares _Unimplemented
+# UNSUPPORTED= Behistun-specific: deterministic error, no silent fallback
+
+# Trap Manager address calls (all CLASSIC: implemented by the runtime)
+0xA015	GetToolTrapAddress	CLASSIC	reads the Toolbox trap table
+0xA016	GetTrapAddress	CLASSIC	reads the Toolbox trap table
+0xA017	GetOSTrapAddress	CLASSIC	reads the OS trap table
+0xA01D	SetToolTrapAddress	CLASSIC	writes the Toolbox trap table
+0xA01E	SetTrapAddress	CLASSIC	writes the Toolbox trap table
+0xA01F	SetOSTrapAddress	CLASSIC	writes the OS trap table
+
+# Segment Loader (all CLASSIC: implemented by the runtime)
+0xA9F0	LoadSeg	CLASSIC	loads a CODE segment by ID
+0xA9F1	UnloadSeg	CLASSIC	unloads a CODE segment by ID
+0xA9F4	ExitToShell	CLASSIC	clean application exit; ends the 68k run
+0xA9F5	GetAppParms	CLASSIC	returns application parameters
+0xA9F6	InitUtil	CLASSIC	parameter RAM valid; noErr
+
+# Queue manipulation (CLASSIC: walks queues in guest memory)
+0xA02E	Dequeue	CLASSIC	removes an entry from a queue
+0xA02F	Enqueue	CLASSIC	inserts an entry into a queue
+
+# Clock / parameter RAM (CLASSIC: host-owned, no changes)
+0xA05C	SetDateTime	CLASSIC	sets system time; host-owned, no effect
+0xA05D	WriteParam	CLASSIC	writes parameter RAM; host-owned, no effect
+0xA05E	FlushCodeCache	CLASSIC	no-op on the interpreter (no caches)
+0xA05F	SwapMMUMode	CLASSIC	returns current mode; no switch
+
+# Memory Manager (CLASSIC: over the SIZE partition, see classic_mem)
+0xA07D	NewPtr	CLASSIC	allocates a pointer in the application zone
+0xA07E	DisposePtr	CLASSIC	disposes a pointer
+0xA060	HLock	CLASSIC	locks a handle
+0xA061	HUnlock	CLASSIC	unlocks a handle
+0xA9E2	NewHandle	CLASSIC	allocates a relocatable block
+0xA9E3	DisposeHandle	CLASSIC	disposes a handle
+
+# QuickDraw / window manager (TODO: headless milestone, not yet served)
+0xA000	InitGraf	TODO	QuickDraw initialization; GUI not yet implemented
+0xA005	OpenPort	TODO	opens a graphics port
+0xA006	SetPort	TODO	sets the current graphics port
+
+# Event manager (TODO: headless milestone)
+0xA001	GetNextEvent	TODO	retrieves the next event
+0xA011	WaitNextEvent	TODO	waits for the next event (System 7+)
+
+# Default unimplemented trap (ABSENT: shares _Unimplemented entry)
+0xA89F	_Unimplemented	ABSENT	the entry every absent trap slot shares
