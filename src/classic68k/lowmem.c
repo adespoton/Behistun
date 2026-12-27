@@ -47,3 +47,12 @@ void classic_lowmem_clock_sync(void) {
 	st32(LM_Ticks, ticks);
 	st32(LM_Time, secs + 2082844800u);   /* 1970 -> 1904 delta */
 }
+
+void classic_LMSetMemErr(int16_t err) {
+	if (mem_mapped(LM_MemErr, 2)) st32(LM_MemErr, (uint32_t)err);
+}
+
+int16_t classic_LMGetMemErr(void) {
+	if (!mem_mapped(LM_MemErr, 2)) return 0;
+	return (int16_t)ld32(LM_MemErr);
+}

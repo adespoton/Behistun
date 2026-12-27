@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <stdio.h>
 
 /* trap_registry.h - machine-readable trap classification registry for the
  * classic68k subsystem.
@@ -54,6 +55,31 @@ const struct classic68k_trap_entry *classic68k_trap_at(size_t index);
 
 /* Path to the registry TSV (set at build time or via CLASSIC68K_TRAPS_TSV). */
 extern const char *classic68k_traps_tsv_path;
+
+/* Trap call statistics, used by tracing mode (Phase 5). */
+struct classic68k_trap_stat {
+	uint16_t word;          /* trap word */
+	const char *name;       /* diagnostic name */
+	uint32_t call_count;    /* number of times this trap was called */
+	uint32_t first_pc;      /* guest PC of the first call */
+};
+
+/* Returns the number of traps that have been called at least once. */
+size_t classic68k_trap_stat_count(void);
+
+/* Fills out with stats for trap index `i`. Returns 0 on success, -1 if out of range. */
+int classic68k_trap_stat_at(size_t i, struct classic68k_trap_stat *out);
+
+/* Records that trap `word` was called at guest PC `pc`. */
+void classic68k_trap_stat_record(uint16_t word, uint32_t pc);
+
+/* Marks guest low-memory address `a` as read while tracing. Returns 1 if this
+   is the first time it has been read (unknown), 0 otherwise. */
+int classic68k_trace_unknown_lowmem(uint32_t a);
+
+/* Prints the accumulated trap statistics and unknown low-memory reads to `out`.
+   Called at the end of a run when tracing is enabled. */
+void classic68k_trace_dump(FILE *out);
 
 #ifdef __cplusplus
 }

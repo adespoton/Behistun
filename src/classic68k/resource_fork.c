@@ -27,11 +27,17 @@ static uint32_t rd32(const uint8_t *buf, size_t len, size_t o) {
    Returns 0 on success (fills out), -1 if not found, -2 on malformed input. */
 static int walk_map(const uint8_t *buf, size_t len, size_t map_off,
 	uint32_t type, int16_t id, struct classic_resource *out, FILE *err) {
+	fprintf(stderr, "walk_map: map_off=0x%zx len=0x%zx\n", map_off, len);
+	fflush(stderr);
 	(void)err;
 	/* Map header: data offset at +0, map self-offset at +2, type list at +0x0C */
 	if (map_off + 0x10 > len) return -2;
 	uint32_t data_off = rd32(buf, len, map_off);   /* offset to data area, from map */
+	fprintf(stderr, "walk_map: data_off=0x%08x\n", data_off);
+	fflush(stderr);
 	uint16_t type_list_off = (uint16_t)(rd32(buf, len, map_off + 0x0C) & 0xFFFFu);
+	fprintf(stderr, "walk_map: type_list_off=0x%04x\n", type_list_off);
+	fflush(stderr);
 	if (type_list_off == 0 || map_off + type_list_off + 2 > len) return -2;
 
 	uint16_t ntypes = rd16(buf, len, map_off + type_list_off) + 1;

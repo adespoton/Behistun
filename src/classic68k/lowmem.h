@@ -32,6 +32,10 @@ enum {
 	LM_ApplLimit = 0x081Au,
 	/* CurrentA5: the application's A5 value. */
 	LM_CurrentA5 = 0x0910u,
+	/* MemErr: result code of the last Memory Manager call. */
+	LM_MemErr = 0x00A0u,
+	/* ResErr: result code of the last Resource Manager call. */
+	LM_ResErr = 0x00A6u,
 	/* Ticks: 1/60-second tick count since boot. */
 	LM_Ticks = 0x016Au,
 	/* Time: seconds since midnight, Jan 1, 1904. */
@@ -55,6 +59,12 @@ int classic_lowmem_write32(uint32_t offset, uint32_t v);
 
 /* Sync Ticks and Time from the host clock.  Call before each 68k run slice. */
 void classic_lowmem_clock_sync(void);
+
+/* Set the MemErr low-memory global (0x00A0). */
+void classic_LMSetMemErr(int16_t err);
+
+/* Get the MemErr low-memory global (0x00A0). */
+int16_t classic_LMGetMemErr(void);
 
 #ifdef __cplusplus
 }

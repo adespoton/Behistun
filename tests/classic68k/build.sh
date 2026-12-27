@@ -36,6 +36,10 @@ clang $CFLAGS -c $ROOT/src/classic68k/lowmem.c \
     -o tests/classic68k/build/lowmem.o
 clang $CFLAGS -c $ROOT/src/classic68k/classic_run.c \
     -o tests/classic68k/build/classic_run.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_mem.c \
+    -o tests/classic68k/build/classic_mem.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_res.c \
+    -o tests/classic68k/build/classic_res.o
 
 # Phase 2 proof of concept.
 clang $CFLAGS -c tests/classic68k/test_po.c \
@@ -61,6 +65,8 @@ clang -arch arm64 -o tests/classic68k/build/test_classic3 \
   tests/classic68k/build/a5world.o \
   tests/classic68k/build/lowmem.o \
   tests/classic68k/build/classic_run.o \
+  tests/classic68k/build/classic_mem.o \
+  tests/classic68k/build/classic_res.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 

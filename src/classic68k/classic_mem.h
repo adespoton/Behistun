@@ -1,0 +1,55 @@
+#ifndef CLASSIC68K_CLASSIC_MEM_H
+#define CLASSIC68K_CLASSIC_MEM_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+
+#include "m68k.h"
+
+/* classic_mem.h - classic Memory Manager (Phase 5).
+ *
+ * Behistun-owned code. NOT copied from Darling/Moira or Classicus.
+ *
+ * Implements NewPtr/DisposePtr/NewHandle/DisposeHandle/HLock/HUnlock over
+ * the application heap partition.  All addresses are guest addresses.
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Initialize the memory manager with the application heap bounds.
+   Returns 0 on success. */
+int classic_mem_init(uint32_t heap_start, uint32_t heap_limit);
+
+/* Low-level heap allocation (bypasses the trap interface).  Used by the
+   Resource Manager and other subsystems that need to allocate memory
+   without a CPU context.  Returns the guest address or 0 on failure. */
+uint32_t classic_mem_heap_alloc_direct(uint32_t size);
+
+/* Mark a direct allocation as free (bump allocator: no-op). */
+void classic_mem_heap_free_direct(uint32_t addr);
+
+/* Memory Manager traps.  Each takes the 68k registers and updates them
+   in place (result in D0, etc.).  Returns 0 on success. */
+int classic_mem_newptr(m68k_regs_t *r, uint32_t size);
+int classic_mem_disposptr(m68k_regs_t *r, uint32_t ptr);
+int classic_mem_newhandle(m68k_regs_t *r, uint32_t size);
+int classic_mem_disposhandle(m68k_regs_t *r, uint32_t handle);
+int classic_mem_hlock(m68k_regs_t *r, uint32_t handle);
+int classic_mem_hunlock(m68k_regs_t *r, uint32_t handle);
+
+/* Resolve a handle to its data address.  Returns 0 on success, -1 if
+   the handle is invalid.  *data_out is set to 0 for a NIL handle. */
+int classic_mem_resolve_handle(uint32_t handle, uint32_t *data_out);
+
+/* Debug helpers. */
+uint32_t classic_mem_alloc_size(uint32_t addr);
+void classic_mem_dump(FILE *out);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CLASSIC68K_CLASSIC_MEM_H */

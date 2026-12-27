@@ -14,6 +14,8 @@
 #include "ppcx.h"   /* guest_call, mem_init, mem_mapped, st32, ld32 */
 #include "lowmem.h"
 #include "classic68k_bridge.h"
+#include "classic_mem.h"   /* classic_mem_init */
+#include "classic_res.h"   /* classic_res_init */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +46,12 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 	if (classic_install_code0(&l->mem, (const uint8_t *)(uintptr_t)(g_mem + app->code0_at),
 		app->code0_len) != 0) {
 		fprintf(err, "LaunchCFMApp: %s: cannot install CODE 0\n", app->path);
+		return CLASSIC_ERR_FAILURE;
+	}
+
+	/* Initialize the Memory Manager over the application heap. */
+	if (classic_mem_init(l->mem.app_heap_start, l->mem.app_heap_limit) != 0) {
+		fprintf(err, "LaunchCFMApp: %s: cannot initialize Memory Manager\n", app->path);
 		return CLASSIC_ERR_FAILURE;
 	}
 
@@ -100,16 +108,19 @@ int classic_run(struct classic_launch *l, FILE *err) {
 			if (classic_dispatch_trap(&l->dispatch,
 				(uint16_t)M68K_EVENT_ARG(ev), &result) != 0) {
 				fprintf(err, "LaunchCFMApp: %s: trap dispatch failed\n", l->app.path);
+				if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 				return CLASSIC_EXIT_FAILURE;
 			}
 			if (result == CLASSIC_DISPATCH_EXIT) {
 				fprintf(stderr, "classic68k: %s exited cleanly (ExitToShell)\n", l->app.path);
+				if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 				return 0;
 			}
 			break;
 		}
 		case M68K_EVENT_KIND(M68K_EVENT_HALT):
 			fprintf(stderr, "classic68k: %s halted (STOP instruction)\n", l->app.path);
+			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 			return 0;
 		case M68K_EVENT_KIND(M68K_EVENT_POLL):
 			/* Sync the host clock into low memory between slices. */
@@ -117,10 +128,12 @@ int classic_run(struct classic_launch *l, FILE *err) {
 			break;
 		case M68K_EVENT_KIND(M68K_EVENT_FAULT):
 			fprintf(err, "LaunchCFMApp: %s: fault at pc 0x%08x\n", l->app.path, l->m68k->pc);
+			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 			return CLASSIC_EXIT_FAILURE;
 		default:
 			fprintf(err, "LaunchCFMApp: %s: unknown event kind %u\n", l->app.path,
 				M68K_EVENT_KIND(ev));
+			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 			return CLASSIC_EXIT_FAILURE;
 		}
 	}

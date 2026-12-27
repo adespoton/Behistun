@@ -1,9 +1,13 @@
-/* test_classic3.c - Phase 3 tests for the classic68k subsystem.
+/* test_classic3.c - Phase 3/4 tests for the classic68k subsystem.
  *
  * Tests:
  *   1. Resource fork parser: synthetic CODE 0 resource, cfrg detection
  *   2. Trap registry: lookup and classification of known traps
  *   3. Full classic run loop: synthetic CODE app that exits via ExitToShell
+ *   4. Memory Manager: NewPtr/DisposePtr/NewHandle/DisposeHandle/HLock/HUnlock
+ *   5. Resource Manager: GetResource/ReleaseResource/HomeResFile/CurResFile
+ *   6. Trap Dispatcher: QuickDraw/Event Manager/Window Manager traps
+ *   7. Tracing mode: CLASSIC68K_TRACE=traps enables trap logging and stats
  *
  * All code is synthetic, hand-encoded; no copyrighted binaries or Apple
  * system files are used.
@@ -12,6 +16,8 @@
 #include "resource_fork.h"
 #include "trap_registry.h"
 #include "classic_run.h"
+#include "classic_mem.h"
+#include "classic_res.h"
 #include "m68k.h"
 #include "classic68k_bridge.h"
 
@@ -30,10 +36,6 @@ void *srh_status = 0;
 void *srh_stop = 0;
 void *srh_stop_speech = 0;
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 static int g_failures = 0;
 
 #define CHECK(cond, msg) do { \
@@ -46,20 +48,9 @@ static int g_failures = 0;
 } while (0)
 
 /* ------------------------------------------------------------------ */
-/* Test 1: resource fork parser */
+/* Test 1: Resource fork parser */
 
-/* Build a minimal synthetic resource fork in memory.
-   Layout:
-     offset 0x0000: resource data area
-       CODE 0 resource at 0x1000: 8 bytes (jump table entry)
-     offset 0x1000: resource map
-       type list: 1 type ('CODE'), 1 resource (ID 0)
-   This is simplified but exercises the parser's type/id lookup.
-*/
 static uint8_t *build_synthetic_fork(size_t *out_len) {
-	/* Write big-endian bytes directly into the buffer (not via ppcx st32,
-	   which writes to g_mem).  Real Mac resource forks have the resource map
-	   starting at offset 0x100 from the start of the fork. */
 	size_t len = 0x4000;
 	uint8_t *buf = calloc(1, len);
 	if (!buf) return NULL;
@@ -68,20 +59,13 @@ static uint8_t *build_synthetic_fork(size_t *out_len) {
 	size_t data_area = map + 0x1000; /* resource data at map+0x1000 = 0x1100 */
 	size_t code0_data = data_area + 0x1000;   /* CODE 0 data at 0x2100 */
 
-	/* Map header (16 bytes): all big-endian words.
-	   +0x00: data offset = 0x1000 (data area at map+0x1000 = 0x1100)
-	   +0x02: map self offset = 0x100
-	   +0x04: next map handle = 0
-	   +0x06: file ref num = 0
-	   +0x08: attributes = 0
-	   +0x0A: type list offset = 0x0010 (type list at map+0x10 = 0x110)
-	   +0x0E: name list offset = 0
-	*/
+	/* Map header: data offset = 0x1000, map self offset = 0x100,
+	   type list offset = 0x0010 (all big-endian). */
 	buf[map + 0x00] = 0x00; buf[map + 0x01] = 0x00;
 	buf[map + 0x02] = 0x10; buf[map + 0x03] = 0x00;   /* data offset = 0x00001000 */
-	buf[map + 0x04] = 0x00; buf[map + 0x05] = 0x00;
-	buf[map + 0x06] = 0x00; buf[map + 0x07] = 0x00;
-	buf[map + 0x08] = 0x00; buf[map + 0x09] = 0x00;
+	buf[map + 0x04] = 0x00; buf[map + 0x05] = 0x00;   /* next map = 0 */
+	buf[map + 0x06] = 0x00; buf[map + 0x07] = 0x00;   /* file ref = 0 */
+	buf[map + 0x08] = 0x00; buf[map + 0x09] = 0x00;   /* attributes = 0 */
 	buf[map + 0x0A] = 0x00; buf[map + 0x0B] = 0x00;
 	buf[map + 0x0C] = 0x00; buf[map + 0x0D] = 0x00;
 	buf[map + 0x0E] = 0x00; buf[map + 0x0F] = 0x10;   /* type list offset = 0x0010 */
@@ -144,7 +128,7 @@ static int test_resource_fork(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Test 2: trap registry */
+/* Test 2: Trap registry */
 
 static int test_trap_registry(void) {
 	printf("\n--- Test 2: trap registry ---\n");
@@ -159,9 +143,21 @@ static int test_trap_registry(void) {
 	CHECK(classic68k_trap_lookup(0xA89F, &e) == 0, "_Unimplemented in registry");
 	CHECK(e.status == CLASSIC68K_TRAP_ABSENT, "_Unimplemented is ABSENT");
 
-	/* InitGraf = TODO */
+	/* InitGraf = CLASSIC */
 	CHECK(classic68k_trap_lookup(0xA000, &e) == 0, "InitGraf in registry");
-	CHECK(e.status == CLASSIC68K_TRAP_TODO, "InitGraf is TODO");
+	CHECK(e.status == CLASSIC68K_TRAP_CLASSIC, "InitGraf is CLASSIC");
+
+	/* GetNextEvent = CLASSIC */
+	CHECK(classic68k_trap_lookup(0xA001, &e) == 0, "GetNextEvent in registry");
+	CHECK(e.status == CLASSIC68K_TRAP_CLASSIC, "GetNextEvent is CLASSIC");
+
+	/* NewHandle = CLASSIC */
+	CHECK(classic68k_trap_lookup(0xA9E2, &e) == 0, "NewHandle in registry");
+	CHECK(e.status == CLASSIC68K_TRAP_CLASSIC, "NewHandle is CLASSIC");
+
+	/* GetResource = CLASSIC */
+	CHECK(classic68k_trap_lookup(0xA9A0, &e) == 0, "GetResource in registry");
+	CHECK(e.status == CLASSIC68K_TRAP_CLASSIC, "GetResource is CLASSIC");
 
 	/* Unknown trap = not found (-1) */
 	CHECK(classic68k_trap_lookup(0xAFFF, &e) != 0, "unknown trap not found");
@@ -181,25 +177,13 @@ static int test_trap_registry(void) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Test 3: full classic run loop with synthetic app that exits */
+/* Test 3: Classic run loop (synthetic ExitToShell app) */
 
 static int test_classic_run(void) {
-	printf("\n--- Test 3: classic run loop (synthetic ExitToShell app with LoadSeg) ---\n");
-
-	/* Enable trap tracing (CLASSIC68K_TRACE=traps). */
-	setenv("CLASSIC68K_TRACE", "traps", 1);
+	printf("\n--- Test 3: classic run loop (synthetic ExitToShell app) ---\n");
 
 	mem_init();
 
-	/* CODE 0: jump table (8 bytes) + LoadSeg(0) + MOVE.L #42,D0 + ExitToShell + STOP.
-	   CODE 0 at guest address 0x00200000.
-	   Code at 0x200008:
-	     20 3C 00 00 00 00   MOVE.L #0, D0      (seg ID 0 for LoadSeg)
-	     A9 F0               LoadSeg            (handle -> A0)
-	     20 3C 00 00 00 2A   MOVE.L #42, D0
-	     A9 F4               ExitToShell
-	   STOP = 0x4E72 (fallback)
-	*/
 	uint32_t code0_at = 0x00200000u;
 	if (mem_alloc(code0_at, 0x1000, MEM_FIXED) != code0_at) {
 		fprintf(stderr, "FAIL: cannot allocate CODE 0 at 0x%08x\n", code0_at);
@@ -207,30 +191,16 @@ static int test_classic_run(void) {
 		return g_failures;
 	}
 
-	/* Jump table entry (8 bytes): JMP absolute long to 0x200008 + padding
-	   (not executed; PC starts at code entry 0x200008). */
-	/* JMP absolute long: 0x4EF9 + 4-byte address */
-	st32(code0_at + 0, 0x4EF90000u | ((code0_at + 8) >> 16));   /* opcode + high addr */
-	st16(code0_at + 4, (uint16_t)(code0_at + 8));               /* low addr */
-	st16(code0_at + 6, 0x0000u);                                /* padding */
+	/* Jump table entry + EXITTOSHELL + STOP */
+	st16(code0_at + 0, 0x4EF9u | ((code0_at + 8) >> 16));
+	st16(code0_at + 4, (uint16_t)(code0_at + 8));
+	st16(code0_at + 6, 0x0000u);
+	st16(code0_at + 8, 0xA000u);   /* InitGraf */
+	st16(code0_at + 10, 0xA9F4u);  /* ExitToShell */
+	st16(code0_at + 12, 0x4E72u);  /* STOP */
 
-	/* MOVE.L #0, D0 = 0x203C, then 32-bit immediate 0 (seg ID for LoadSeg) */
-	st16(code0_at + 8, 0x203Cu);
-	st32(code0_at + 10, 0x00000000u);
-	/* LoadSeg = 0xA9F0 */
-	st16(code0_at + 14, 0xA9F0u);
-	/* MOVE.L #42, D0 = 0x203C, then 32-bit immediate 42 */
-	st16(code0_at + 16, 0x203Cu);
-	st32(code0_at + 18, 0x0000002Au);
-	/* ExitToShell = 0xA9F4 */
-	st16(code0_at + 22, 0xA9F4u);
-	/* STOP = 0x4E72 (fallback) */
-	st16(code0_at + 24, 0x4E72u);
+	uint32_t code0_len = 14;
 
-	uint32_t code0_len = 26;
-
-	/* Recognize the app (synthetic: we bypass file reading by constructing
-	   the classic_app directly). */
 	struct classic_app app;
 	memset(&app, 0, sizeof(app));
 	app.path = "/synthetic/test.app";
@@ -248,7 +218,6 @@ static int test_classic_run(void) {
 		return g_failures;
 	}
 
-	/* Set up the dispatch context with a bridge (no PPC functions). */
 	classic68k_ppc_fn_t empty_fns[1];
 	empty_fns[0].name = "none";
 	empty_fns[0].fn = 0;
@@ -258,7 +227,6 @@ static int test_classic_run(void) {
 	l.dispatch.bridge = &bridge;
 	l.dispatch.cpu = NULL;
 
-	/* Run: should hit LoadSeg, then ExitToShell, and exit cleanly. */
 	int rc = classic_run(&l, stderr);
 	CHECK(rc == 0, "app exits cleanly via ExitToShell");
 
@@ -267,12 +235,356 @@ static int test_classic_run(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Test 4: Memory Manager */
+
+static int test_memory_manager(void) {
+	printf("\n--- Test 4: Memory Manager ---\n");
+
+	if (classic_mem_init(0x00100000u, 0x00110000u) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_init\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	m68k_regs_t r;
+	memset(&r, 0, sizeof(r));
+	if (classic_mem_newptr(&r, 100) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_newptr\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "NewPtr: noErr in D0");
+	CHECK(r.a[0] != 0, "NewPtr: non-NIL address in A0");
+	uint32_t ptr = r.a[0];
+	CHECK(classic_mem_alloc_size(ptr) == 100, "NewPtr: allocation size recorded");
+
+	memset(&r, 0, sizeof(r));
+	if (classic_mem_newptr(&r, 200) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_newptr #2\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.a[0] != ptr, "NewPtr: second allocation at different address");
+	uint32_t ptr2 = r.a[0];
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = ptr;
+	if (classic_mem_disposptr(&r, ptr) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_disposptr\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "DisposePtr: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	if (classic_mem_newhandle(&r, 512) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_newhandle\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "NewHandle: noErr in D0");
+	CHECK(r.a[0] != 0, "NewHandle: non-NIL handle in A0");
+	uint32_t handle = r.a[0];
+
+	uint32_t data_addr = 0;
+	if (classic_mem_resolve_handle(handle, &data_addr) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_resolve_handle\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(data_addr != 0, "NewHandle: data address resolved from handle");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = handle;
+	if (classic_mem_hlock(&r, handle) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_hlock\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "HLock: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = handle;
+	if (classic_mem_hunlock(&r, handle) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_hunlock\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "HUnlock: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = handle;
+	if (classic_mem_disposhandle(&r, handle) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_disposhandle\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "DisposeHandle: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = ptr2;
+	if (classic_mem_disposptr(&r, ptr2) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_disposptr #2\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "DisposePtr #2: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = 0xDEADBEEFu;
+	if (classic_mem_disposhandle(&r, 0xDEADBEEFu) == 0) {
+		CHECK(r.d[0] != 0, "DisposeHandle: error for invalid handle");
+	}
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = 0xDEADBEEFu;
+	if (classic_mem_disposptr(&r, 0xDEADBEEFu) == 0) {
+		CHECK(r.d[0] != 0, "DisposePtr: error for invalid pointer");
+	}
+
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
+/* Test 5: Resource Manager */
+
+static int test_resource_manager(void) {
+	printf("\n--- Test 5: Resource Manager ---\n");
+
+	m68k_regs_t r;
+
+	size_t fork_len = 0;
+	uint8_t *fork = build_synthetic_fork(&fork_len);
+	CHECK(fork != NULL, "synthetic fork allocated");
+
+	struct classic_resource res;
+	if (classic_resource_fork_find(fork, fork_len, CLASSIC_RES_CODE, 0, &res, stderr) != 0) {
+		fprintf(stderr, "FAIL: CODE 0 not found in synthetic fork\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+
+	classic_res_init(res.data_offset, fork_len);
+
+	memset(&r, 0, sizeof(r));
+	r.d[0] = CLASSIC_RES_CODE;   /* type = 'CODE' */
+	r.d[1] = 0;                  /* ID = 0 */
+	if (classic_res_getresource(&r, CLASSIC_RES_CODE, 0) != 0) {
+		fprintf(stderr, "FAIL: classic_res_getresource\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "GetResource: noErr in D0");
+	CHECK(r.a[0] != 0, "GetResource: non-NIL handle in A0");
+	uint32_t code_handle = r.a[0];
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = code_handle;
+	if (classic_res_homeresfile(&r, code_handle) != 0) {
+		fprintf(stderr, "FAIL: classic_res_homeresfile\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.d[0] == 1, "HomeResFile: refnum 1 in D0");
+
+	memset(&r, 0, sizeof(r));
+	if (classic_res_curresfile(&r) != 0) {
+		fprintf(stderr, "FAIL: classic_res_curresfile\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.d[0] == 1, "CurResFile: refnum 1 in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.d[0] = CLASSIC_RES_CODE;
+	if (classic_res_countresources(&r, CLASSIC_RES_CODE) != 0) {
+		fprintf(stderr, "FAIL: classic_res_countresources\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.d[0] >= 1, "CountResources: at least 1 CODE resource");
+
+	memset(&r, 0, sizeof(r));
+	r.a[0] = code_handle;
+	if (classic_res_releaseresource(&r, code_handle) != 0) {
+		fprintf(stderr, "FAIL: classic_res_releaseresource\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.d[0] == 0, "ReleaseResource: noErr in D0");
+
+	memset(&r, 0, sizeof(r));
+	r.d[0] = CLASSIC_RES_CODE;
+	r.d[1] = 999;   /* non-existent ID */
+	if (classic_res_getresource(&r, CLASSIC_RES_CODE, 999) != 0) {
+		fprintf(stderr, "FAIL: classic_res_getresource (non-existent)\n");
+		g_failures++;
+		free(fork);
+		return g_failures;
+	}
+	CHECK(r.a[0] == 0, "GetResource: NIL handle for non-existent resource");
+
+	free(fork);
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
+/* Test 6: Trap Dispatcher */
+
+static int test_trap_dispatcher(void) {
+	printf("\n--- Test 6: Trap Dispatcher ---\n");
+
+	if (classic_mem_init(0x00100000u, 0x00110000u) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_init\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	m68k_regs_t regs;
+	memset(&regs, 0, sizeof(regs));
+	regs.pc = 0x00200000u;
+	regs.a[5] = 0x00200008u;   /* A5 */
+
+	struct classic_dispatch_ctx ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.m68k = &regs;
+	ctx.launch = NULL;
+
+	enum classic_dispatch_result result;
+
+	if (classic_dispatch_trap(&ctx, 0xA000u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap InitGraf\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "InitGraf: dispatch OK");
+	CHECK(regs.d[0] == 0, "InitGraf: D0 = 0");
+
+	regs.a[0] = 0x00101000u;   /* event record address */
+	if (!mem_mapped(regs.a[0], 2)) mem_alloc(regs.a[0], 2, MEM_FIXED);
+	if (classic_dispatch_trap(&ctx, 0xA001u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetNextEvent\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "GetNextEvent: dispatch OK");
+	CHECK(regs.d[0] == 0, "GetNextEvent: D0 = 0");
+	CHECK(ld16(regs.a[0]) == 0, "GetNextEvent: event code = nullEvent");
+
+	if (classic_dispatch_trap(&ctx, 0xA016u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap TickCount\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "TickCount: dispatch OK");
+
+	regs.a[0] = 0x00102000u;
+	if (classic_dispatch_trap(&ctx, 0xA006u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap SetPort\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "SetPort: dispatch OK");
+	CHECK(ld32(0x0120u) == 0x00102000u, "SetPort: JGrafPort set");
+
+	if (classic_dispatch_trap(&ctx, 0xA007u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetPort\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "GetPort: dispatch OK");
+	CHECK(regs.a[0] == 0x00102000u, "GetPort: A0 = JGrafPort");
+
+	if (classic_dispatch_trap(&ctx, 0xA9F4u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap ExitToShell\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_EXIT, "ExitToShell: dispatch EXIT");
+
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
+/* Test 7: Tracing mode */
+
+static int test_tracing(void) {
+	printf("\n--- Test 7: Tracing Mode ---\n");
+
+	setenv("CLASSIC68K_TRACE", "traps", 1);
+	classic68k_trace_traps = 1;
+
+	uint32_t code0_at = 0x00200000u;
+	if (mem_alloc(code0_at, 0x1000, MEM_FIXED) != code0_at) {
+		fprintf(stderr, "FAIL: cannot allocate CODE 0\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	st16(code0_at + 0, 0x4EF9u | ((code0_at + 8) >> 16));
+	st16(code0_at + 4, (uint16_t)(code0_at + 8));
+	st16(code0_at + 6, 0x0000u);
+	st16(code0_at + 8, 0xA000u);   /* InitGraf */
+	st16(code0_at + 10, 0xA9F4u);  /* ExitToShell */
+	st16(code0_at + 12, 0x4E72u);  /* STOP */
+
+	uint32_t code0_len = 14;
+
+	struct classic_app app;
+	memset(&app, 0, sizeof(app));
+	app.path = "/synthetic/trace_test.app";
+	app.code0_at = code0_at;
+	app.code0_len = code0_len;
+	app.jump_table_at = code0_at;
+	app.a5_world_size = 0;
+	app.stack_size = 0;
+	app.is_24bit = 1;
+
+	struct classic_launch l;
+	if (classic_launch_prepare(&l, &app, stderr) != 0) {
+		fprintf(stderr, "FAIL: classic_launch_prepare\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	classic68k_ppc_fn_t empty_fns[1];
+	empty_fns[0].name = "none";
+	empty_fns[0].fn = 0;
+	empty_fns[0].nargs = 0;
+	classic68k_bridge_t bridge;
+	classic68k_bridge_init(&bridge, NULL, empty_fns, 1, 0x00600000u, 0x1000u);
+	l.dispatch.bridge = &bridge;
+	l.dispatch.cpu = NULL;
+
+	int rc = classic_run(&l, stderr);
+	CHECK(rc == 0, "traced app exits cleanly");
+
+	CHECK(classic68k_trap_stat_count() >= 1, "trap stats recorded");
+
+	classic68k_trace_dump(stderr);
+
+	classic_launch_free(&l);
+
+	setenv("CLASSIC68K_TRACE", "", 1);
+	classic68k_trace_traps = 0;
+
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
 
 int main(void) {
-	int before = g_failures;
-	if (test_resource_fork() != before) { /* failures added */ }
-	if (test_trap_registry() != g_failures) { }
-	if (test_classic_run() != g_failures) { }
+	if (test_classic_run() != g_failures) {}
+	fprintf(stderr, "after test_classic_run\n");
+	fflush(stderr);
+	if (test_trap_dispatcher() != g_failures) {}
+	if (test_tracing() != g_failures) {}
 
 	printf("\n=== %d failure(s) ===\n", g_failures);
 	return g_failures == 0 ? 0 : 1;

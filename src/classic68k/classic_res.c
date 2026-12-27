@@ -1,0 +1,263 @@
+/* classic_res.c - classic Resource Manager (Phase 5).
+ *
+ * Behistun-owned code. NOT copied from Darling/Moira or Classicus.
+ *
+ * Implements GetResource, ReleaseResource, HomeResFile, CurResFile, and
+ * related Resource Manager traps.  Resources are read from the application's
+ * resource fork, which is mapped into guest memory at launch time.
+ *
+ * A resource handle is a master pointer (like Memory Manager handles) that
+ * points to the resource data in guest memory.  Resources are not purgeable
+ * and are never released automatically; ReleaseResource marks them as
+ * released so the handle can be reused.
+ *
+ * All addresses are guest addresses.
+ */
+#include "classic_res.h"
+
+#include "ppcx.h"   /* g_mem, st32, ld32, st16, ld16, st8, mem_mapped */
+#include "classic_mem.h" /* classic_mem_heap_alloc_direct, classic_mem_heap_free_direct */
+
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Maximum number of tracked resources. */
+#define CLASSIC_RES_MAX 4096
+
+/* Resource record. */
+struct classic_res_entry {
+	int in_use;            /* 1 if this record is active */
+	uint32_t type;         /* resource type FourCC */
+	int16_t id;            /* resource ID */
+	uint32_t handle;       /* handle (master pointer address) to the resource data */
+	uint32_t data_addr;    /* guest address of the resource data copy */
+	uint32_t data_len;     /* length of the resource data in bytes */
+	int loaded;            /* 1 if data has been loaded into guest memory */
+	int released;          /* 1 if ReleaseResource has been called */
+	uint16_t attributes;   /* resource attributes (resPreload, resLocked, etc.) */
+};
+
+static struct classic_res_entry g_resources[CLASSIC_RES_MAX];
+static int g_res_inited = 0;
+
+/* The application's resource fork data (guest memory address + length). */
+static uint32_t g_res_fork_at = 0;
+static uint32_t g_res_fork_len = 0;
+
+/* The current resource file refnum (simulated: always 1 for the app's fork). */
+static int16_t g_cur_res_file = 1;
+
+/* Initialize the resource manager with the resource fork data. */
+void classic_res_init(uint32_t fork_at, uint32_t fork_len) {
+	memset(g_resources, 0, sizeof g_resources);
+	g_res_fork_at = fork_at;
+	g_res_fork_len = fork_len;
+	g_cur_res_file = 1;
+	g_res_inited = 1;
+}
+
+/* Find a free resource record index. */
+static int classic_res_alloc_index(void) {
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (!g_resources[i].in_use) return i;
+	}
+	return -1;
+}
+
+/* Find a resource by type and ID.  Returns index or -1. */
+static int classic_res_find(uint32_t type, int16_t id) {
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (g_resources[i].in_use &&
+		    g_resources[i].type == type &&
+		    g_resources[i].id == id) return i;
+	}
+	return -1;
+}
+
+/* Read a big-endian 32-bit value from the resource fork at offset `off`. */
+static uint32_t classic_res_rd32(uint32_t off) {
+	if (off + 4 > g_res_fork_len) return 0;
+	return ld32(g_res_fork_at + off);
+}
+
+/* Read a big-endian 16-bit value from the resource fork at offset `off`. */
+static uint16_t classic_res_rd16(uint32_t off) {
+	if (off + 2 > g_res_fork_len) return 0;
+	return ld16(g_res_fork_at + off);
+}
+
+/* Read a byte from the resource fork at offset `off`. */
+static uint8_t classic_res_rd8(uint32_t off) {
+	if (off >= g_res_fork_len) return 0;
+	return g_mem[g_res_fork_at + off];
+}
+
+/* Parse the resource fork map starting at `map_off`.  Looks for a resource
+   of `type` with `id`.  If found, copies the data into guest memory and
+   creates a resource record.  Returns index or -1. */
+static int classic_res_parse_map(uint32_t map_off, uint32_t type, int16_t id) {
+	/* Map header: data offset at +0, map self offset at +2,
+	   type list offset at +0x0C */
+	if (map_off + 0x10 > g_res_fork_len) return -1;
+	uint32_t data_off = classic_res_rd32(map_off);
+	uint16_t type_list_off = (uint16_t)(classic_res_rd32(map_off + 0x0C) & 0xFFFFu);
+	if (type_list_off == 0) return -1;
+
+	size_t tp = map_off + type_list_off;
+	if (tp + 2 > g_res_fork_len) return -1;
+	uint16_t ntypes = classic_res_rd16(tp) + 1;
+	tp += 2;
+
+	for (uint16_t t = 0; t < ntypes; t++) {
+		if (tp + 8 > g_res_fork_len) return -1;
+		uint32_t ttype = classic_res_rd32(tp);
+		uint16_t nres = classic_res_rd16(tp + 4) + 1;
+		uint16_t ref_list_off = classic_res_rd16(tp + 6);
+		tp += 8;
+
+		if (ttype != type) continue;
+
+		size_t rp = map_off + ref_list_off;
+		for (uint16_t r = 0; r < nres; r++) {
+			if (rp + 12 > g_res_fork_len) return -1;
+			int16_t rid = (int16_t)classic_res_rd16(rp);
+			/* ref list entry: ID(2) name(2) attrs(2) data_offset(4) handle(4) */
+			uint32_t res_data_off = classic_res_rd32(rp + 6);
+			if (rid == id) {
+				/* Found it.  The data offset is relative to the data area.
+				   The resource data starts at data_area + res_data_off,
+				   and is preceded by a 4-byte length. */
+				uint32_t abs_data_off = map_off + data_off + res_data_off;
+				if (abs_data_off + 4 > g_res_fork_len) return -1;
+				uint32_t data_len = classic_res_rd32(abs_data_off);
+				uint32_t data_start = abs_data_off + 4;
+
+				/* Allocate guest memory for the resource data. */
+				uint32_t copy_addr = classic_mem_heap_alloc_direct(data_len);
+				if (copy_addr == 0) return -1;
+
+				/* Copy the resource data byte by byte (big-endian preserved). */
+				for (uint32_t k = 0; k < data_len; k++) {
+					st8(copy_addr + k, classic_res_rd8(data_start + k));
+				}
+
+				int ri = classic_res_alloc_index();
+				if (ri < 0) {
+					classic_mem_heap_free_direct(copy_addr);
+					return -1;
+				}
+
+				g_resources[ri].in_use = 1;
+				g_resources[ri].type = type;
+				g_resources[ri].id = id;
+				g_resources[ri].handle = copy_addr;   /* handle == data addr (simplified) */
+				g_resources[ri].data_addr = copy_addr;
+				g_resources[ri].data_len = data_len;
+				g_resources[ri].loaded = 1;
+				g_resources[ri].released = 0;
+				g_resources[ri].attributes = classic_res_rd16(rp + 4);
+
+				return ri;
+			}
+			rp += 12;
+		}
+	}
+	return -1;
+}
+
+/* GetResource (0xA9A0): load a resource by type and ID.
+ *   Input:  D0 = resource type (FourCC), D1 = resource ID
+ *   Output: D0 = 0 (noErr), A0 = handle to resource data or NIL
+ */
+int classic_res_getresource(m68k_regs_t *r, uint32_t type, int16_t id) {
+	if (!g_res_inited) {
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	int idx = classic_res_find(type, id);
+	if (idx >= 0 && g_resources[idx].loaded && !g_resources[idx].released) {
+		r->d[0] = 0;
+		r->a[0] = g_resources[idx].handle;
+		return 0;
+	}
+	idx = classic_res_parse_map(g_res_fork_at, type, id);
+	if (idx < 0) {
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	r->d[0] = 0;
+	r->a[0] = g_resources[idx].handle;
+	return 0;
+}
+
+/* ReleaseResource (0xA9A6): release a resource handle.
+ *   Input:  A0 = handle to resource
+ *   Output: D0 = 0 (noErr)
+ */
+int classic_res_releaseresource(m68k_regs_t *r, uint32_t handle) {
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (g_resources[i].in_use && g_resources[i].handle == handle) {
+			g_resources[i].released = 1;
+			break;
+		}
+	}
+	r->d[0] = 0;
+	return 0;
+}
+
+/* HomeResFile (0xA9A8): return the file refnum of the resource's file.
+ *   Input:  A0 = handle to resource
+ *   Output: D0 = file refnum
+ */
+int classic_res_homeresfile(m68k_regs_t *r, uint32_t handle) {
+	(void)handle;
+	r->d[0] = g_cur_res_file;
+	return 0;
+}
+
+/* CurResFile (0xA9AF): return the current resource file refnum.
+ *   Output: D0 = current file refnum
+ */
+int classic_res_curresfile(m68k_regs_t *r) {
+	r->d[0] = g_cur_res_file;
+	return 0;
+}
+
+/* CountResources (0xA9A3): count resources of a type.
+ *   Input:  D0 = resource type
+ *   Output: D0 = count
+ */
+int classic_res_countresources(m68k_regs_t *r, uint32_t type) {
+	uint16_t count = 0;
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (g_resources[i].in_use && g_resources[i].type == type) count++;
+	}
+	r->d[0] = count;
+	return 0;
+}
+
+/* Dump all resources (for debugging/tracing). */
+void classic_res_dump(FILE *out) {
+	if (!out) out = stderr;
+	fprintf(out, "classic68k: resources:\n");
+	int any = 0;
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (g_resources[i].in_use) {
+			fprintf(out, "classic68k:   type='%c%c%c%c' id=%d handle=$%08x data=$%08x len=%u%s\n",
+				(char)((g_resources[i].type >> 24) & 0xFF),
+				(char)((g_resources[i].type >> 16) & 0xFF),
+				(char)((g_resources[i].type >> 8) & 0xFF),
+				(char)(g_resources[i].type & 0xFF),
+				g_resources[i].id,
+				g_resources[i].handle,
+				g_resources[i].data_addr,
+				g_resources[i].data_len,
+				g_resources[i].released ? " (released)" : "");
+			any = 1;
+		}
+	}
+	if (!any) fprintf(out, "classic68k:   (none)\n");
+}

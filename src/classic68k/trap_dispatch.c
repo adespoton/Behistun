@@ -1,4 +1,4 @@
-/* trap_dispatch.c - 68k A-line trap dispatcher (Phase 3).
+/* trap_dispatch.c - 68k A-line trap dispatcher (Phase 5).
  *
  * Behistun-owned code. NOT copied from Darling/Moira or Classicus.
  *
@@ -10,6 +10,10 @@
  * The 68k engine calls classic_dispatch_trap() when it returns
  * M68K_EVENT_BRIDGE.  The trap word's low byte selects the function index
  * (for the initial profile, trap word == function index mapping is direct).
+ *
+ * Phase 5 additions: Memory Manager, Resource Manager, QuickDraw,
+ * Event Manager, Window Manager, and Menu Manager traps are now served
+ * by the classic runtime itself (headless stubs where appropriate).
  */
 #include "trap_dispatch.h"
 
@@ -18,12 +22,16 @@
 #include "a5world.h"
 #include "classic.h"   /* classic68k_trace_trap, classic68k_trace_traps */
 #include "classic_run.h"   /* classic_load_seg */
+#include "classic_mem.h"   /* classic_mem_* */
+#include "classic_res.h"   /* classic_res_* */
 
 #include <stdio.h>
 #include <string.h>
 
 /* unimpErr = -4, the classic "not implemented" error. */
 #define CLASSIC_UNIMP_ERR 0xFFFFFFFCu
+/* memFullErr = -108 */
+#define CLASSIC_MEM_FULL_ERR -108
 
 static int trap_index_from_word(uint16_t trap_word) {
 	/* For the initial profile: the trap word's low byte is the index into
@@ -38,6 +46,10 @@ int classic_dispatch_trap(struct classic_dispatch_ctx *ctx,
 
 	struct classic68k_trap_entry entry;
 	int found = classic68k_trap_lookup(trap_word, &entry);
+
+	/* Record trap statistics for tracing mode. */
+	uint32_t pc = ctx->m68k ? ctx->m68k->pc : 0;
+	classic68k_trap_stat_record(trap_word, pc);
 
 	/* Trace the trap before dispatching (Systemless-compatible format). */
 	if (classic68k_trace_traps) {
@@ -76,7 +88,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		*result = CLASSIC_DISPATCH_EXIT;
 		return 0;
 	case 0xA9F5:   /* GetAppParms: return empty params (no APPL file). */
-		/* D0 = 0 (no error), A0 = 0 (no params pointer). */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
@@ -87,12 +98,28 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		if (l && classic_load_seg(l, (uint16_t)r->d[0], &r->a[0]) == 0) {
 			r->d[0] = 0;   /* noErr */
 		} else {
-			r->d[0] = 0;   /* return NIL handle for now (segment not found) */
+			r->d[0] = 0;   /* return NIL handle (segment not found) */
 		}
 		return 0;
 	case 0xA9F1:   /* UnloadSeg: stub. */
 		r->d[0] = 0;
 		return 0;
+	}
+
+	/* Memory Manager traps (CLASSIC: over the application zone). */
+	switch (word) {
+	case 0xA07D:   /* NewPtr: D0 = size; A0 = address or NIL. */
+		return classic_mem_newptr(r, r->d[0]);
+	case 0xA07E:   /* DisposePtr: A0 = pointer. */
+		return classic_mem_disposptr(r, r->a[0]);
+	case 0xA060:   /* HLock: A0 = handle. */
+		return classic_mem_hlock(r, r->a[0]);
+	case 0xA061:   /* HUnlock: A0 = handle. */
+		return classic_mem_hunlock(r, r->a[0]);
+	case 0xA9E2:   /* NewHandle: D0 = size; A0 = handle or NIL. */
+		return classic_mem_newhandle(r, r->d[0]);
+	case 0xA9E3:   /* DisposeHandle: A0 = handle. */
+		return classic_mem_disposhandle(r, r->a[0]);
 	}
 
 	/* Clock / parameter RAM traps (CLASSIC: host-owned, no effect). */
@@ -113,16 +140,166 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Memory Manager traps (CLASSIC: stub over the application zone). */
+	/* QuickDraw traps (CLASSIC: headless stubs). */
 	switch (word) {
-	case 0xA07D:   /* NewPtr: D0 = size; return NIL (not yet implemented). */
-	case 0xA07E:   /* DisposePtr: A0 = ptr; no-op. */
-	case 0xA060:   /* HLock: A0 = handle; no-op. */
-	case 0xA061:   /* HUnlock: A0 = handle; no-op. */
-	case 0xA9E2:   /* NewHandle: D0 = size; return NIL. */
-	case 0xA9E3:   /* DisposeHandle: A0 = handle; no-op. */
+	case 0xA000:   /* InitGraf: no args; sets thePort and QD globals. */
+		classic_lowmem_clock_sync();
+		/* Set thePort to NIL (no port open yet). */
+		st32(0x0120, 0);   /* JGrafPort = 0 */
+		/* Set thePort to NIL in low memory. */
+		st32(0x0824, 0);   /* TheZone placeholder */
 		r->d[0] = 0;
 		return 0;
+	case 0xA005:   /* OpenPort: no args (headless stub). */
+		r->d[0] = 0;
+		return 0;
+	case 0xA006:   /* SetPort: A0 = port pointer. */
+		st32(0x0120, r->a[0]);   /* JGrafPort = port */
+		r->d[0] = 0;
+		return 0;
+	case 0xA007:   /* GetPort: A0 = port pointer. */
+		r->a[0] = ld32(0x0120);   /* JGrafPort */
+		r->d[0] = 0;
+		return 0;
+	case 0xA009:   /* PortSize: D0 = width, D1 = height. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA00A:   /* MovePortTo: D0 = h, D1 = v. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA00B:   /* SetOrigin: D0 = h, D1 = v. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA00F:   /* DrawString: A0 = pointer to Pascal string. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8DD:   /* DrawChar: D0 = character. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8DE:   /* DrawText: A0 = text, D0 = length. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8D9:   /* CharWidth: D0 = character. */
+		r->d[0] = 0;   /* width = 0 (headless) */
+		return 0;
+	case 0xA8DA:   /* TextWidth: A0 = text, D0 = length. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8EF:   /* TextFont: D0 = font. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8F0:   /* TextSize: D0 = size. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8F1:   /* TextFace: D0 = face. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8F2:   /* TextMode: D0 = mode. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA8E6:   /* GetForeColor: D0 = color. */
+		r->d[0] = 0;   /* black */
+		return 0;
+	case 0xA8E7:   /* GetBackColor: D0 = color. */
+		r->d[0] = 0xFFFF;   /* white */
+		return 0;
+	}
+
+	/* Event Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA001:   /* GetNextEvent: D0 = event mask, A0 = event record. */
+		/* Return nullEvent (event code = 0). */
+		if (r->a[0]) st16(r->a[0], 0);   /* event code = nullEvent */
+		r->d[0] = 0;
+		return 0;
+	case 0xA010:   /* EventAvail: D0 = event mask, A0 = event record. */
+		if (r->a[0]) st16(r->a[0], 0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA011:   /* WaitNextEvent: D0 = mask, A0 = event, D1 = sleep, D2 = mouse. */
+		if (r->a[0]) st16(r->a[0], 0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA012:   /* GetMouse: D0 = v, D1 = h (mouse position). */
+		r->d[0] = 0;
+		r->d[1] = 0;
+		return 0;
+	case 0xA014:   /* GetDblTime: D0 = ticks. */
+		r->d[0] = 32;   /* default double-click time */
+		return 0;
+	case 0xA016:   /* TickCount: D0 = ticks. */
+		/* Return current tick count from low memory (0x016A). */
+		r->d[0] = ld32(0x016A);
+		return 0;
+	}
+
+	/* Window Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA93B:   /* HideWindow: A0 = window pointer. */
+	case 0xA93C:   /* SelectWindow: A0 = window pointer. */
+	case 0xA93D:   /* NewWindow: A0 = storage, D0 = bounds, D1 = title, D2 = visible, D3 = procID. */
+	case 0xA93E:   /* CloseWindow: A0 = window pointer. */
+	case 0xA944:   /* SendBehind: A0 = window, D0 = behind. */
+	case 0xA94C:   /* HiliteWindow: A0 = window, D0 = highlight. */
+	case 0xA950:   /* ShowWindow: A0 = window pointer. */
+	case 0xA951:   /* SetWTitle: A0 = window, D0 = title. */
+	case 0xA952:   /* GetNewWindow: D0 = window ID. */
+	case 0xA953:   /* GetWTitle: A0 = window, D0 = title. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Menu Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA930:   /* InitMenus: no args. */
+	case 0xA931:   /* NewMenu: D0 = menu ID, D1 = title. */
+	case 0xA932:   /* DisposeMenu: A0 = menu handle. */
+	case 0xA934:   /* SetMenuBar: A0 = menu bar. */
+	case 0xA935:   /* GetMenuBar: no args. */
+	case 0xA936:   /* DrawMenuBar: no args. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Resource Manager traps (CLASSIC: reads from resource fork). */
+	switch (word) {
+	case 0xA996:   /* InitResources: no args. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA997:   /* RsrcZoneInit: no args. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA9A0:   /* GetResource: D0 = type, D1 = ID. */
+		return classic_res_getresource(r, r->d[0], (int16_t)r->d[1]);
+	case 0xA9A2:   /* GetNamedResource: D0 = type, A0 = name. */
+		/* Not implemented: named resource lookup. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA9A3:   /* CountResources: D0 = type. */
+		return classic_res_countresources(r, r->d[0]);
+	case 0xA9A4:   /* GetIndResource: D0 = type, D1 = index. */
+		/* Not implemented: indexed resource lookup. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA9A5:   /* UniqueID: D0 = type. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA9A6:   /* ReleaseResource: A0 = handle. */
+		return classic_res_releaseresource(r, r->a[0]);
+	case 0xA9A8:   /* HomeResFile: A0 = handle. */
+		return classic_res_homeresfile(r, r->a[0]);
+	case 0xA9AA:   /* GetResFileAttrs: D0 = refnum. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA9AB:   /* SetResFileAttrs: D0 = refnum, D1 = attrs. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA9AF:   /* CurResFile: no args. */
+		return classic_res_curresfile(r);
 	}
 
 	/* Trap Manager address calls (CLASSIC: read/write trap tables). */
@@ -130,7 +307,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA015:   /* GetToolTrapAddress: D0 = trap address. */
 	case 0xA016:   /* GetTrapAddress */
 	case 0xA017:   /* GetOSTrapAddress */
-		/* Return the trap's own address as a stub. */
 		r->d[0] = (uint32_t)word;
 		return 0;
 	case 0xA01D:   /* SetToolTrapAddress: no-op. */

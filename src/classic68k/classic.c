@@ -43,6 +43,7 @@ void classic68k_trace_trap(uint16_t trap_word, const m68k_regs_t *r) {
 	if (!classic68k_trace_traps) return;
 	fprintf(stderr, "[TRAP] %s pc=$%08x a5=$%08x\n",
 		trap_name(trap_word), r->pc, r->a[5]);
+	classic68k_trap_stat_record(trap_word, r->pc);
 }
 
 int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) {

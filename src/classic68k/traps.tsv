@@ -1,4 +1,4 @@
-# classic68k trap registry (Phase 3)
+# classic68k trap registry (Phase 5)
 # Tab-separated: word  name  status  note
 # status: CLASSIC | DARLING | TODO | ABSENT | UNSUPPORTED
 #
@@ -43,14 +43,75 @@
 0xA9E2	NewHandle	CLASSIC	allocates a relocatable block
 0xA9E3	DisposeHandle	CLASSIC	disposes a handle
 
-# QuickDraw / window manager (TODO: headless milestone, not yet served)
-0xA000	InitGraf	TODO	QuickDraw initialization; GUI not yet implemented
-0xA005	OpenPort	TODO	opens a graphics port
-0xA006	SetPort	TODO	sets the current graphics port
+# QuickDraw (CLASSIC: headless stubs that set low-memory state)
+0xA000	InitGraf	CLASSIC	QuickDraw initialization; sets thePort and QD globals
+0xA005	OpenPort	CLASSIC	opens a graphics port (headless stub)
+0xA006	SetPort	CLASSIC	sets the current graphics port
+0xA007	GetPort	CLASSIC	returns the current graphics port
+0xA009	PortSize	CLASSIC	sets port rectangle size
+0xA00A	MovePortTo	CLASSIC	moves port origin
+0xA00B	SetOrigin	CLASSIC	changes port origin
+0xA00F	DrawString	CLASSIC	draws a Pascal string (headless stub)
+0xA8DD	DrawChar	CLASSIC	draws a single character (headless stub)
+0xA8DE	DrawText	CLASSIC	draws text with length (headless stub)
+0xA8D9	CharWidth	CLASSIC	returns character width
+0xA8DA	TextWidth	CLASSIC	returns text width
+0xA8EF	TextFont	CLASSIC	sets text font
+0xA8F0	TextSize	CLASSIC	sets text size
+0xA8F1	TextFace	CLASSIC	sets text face
+0xA8F2	TextMode	CLASSIC	sets text mode
+0xA8E6	GetForeColor	CLASSIC	returns foreground color
+0xA8E7	GetBackColor	CLASSIC	returns background color
 
-# Event manager (TODO: headless milestone)
-0xA001	GetNextEvent	TODO	retrieves the next event
-0xA011	WaitNextEvent	TODO	waits for the next event (System 7+)
+# Event Manager (CLASSIC: headless stubs returning null events)
+0xA001	GetNextEvent	CLASSIC	retrieves the next event (returns nullEvent)
+0xA010	EventAvail	CLASSIC	checks for an event without removing it
+0xA011	WaitNextEvent	CLASSIC	waits for the next event (returns nullEvent)
+0xA012	GetMouse	CLASSIC	returns current mouse position
+0xA014	GetDblTime	CLASSIC	returns double-click time
+0xA016	TickCount	CLASSIC	returns current tick count
+
+# Window Manager (CLASSIC: headless stubs)
+0xA93B	HideWindow	CLASSIC	hides a window (headless stub)
+0xA93C	SelectWindow	CLASSIC	makes a window the active one (headless stub)
+0xA93D	NewWindow	CLASSIC	creates a new window (headless stub)
+0xA93E	CloseWindow	CLASSIC	closes a window (headless stub)
+0xA944	SendBehind	CLASSIC	sends a window behind another (headless stub)
+0xA94C	HiliteWindow	CLASSIC	highlights/unhighlights a window (headless stub)
+0xA950	ShowWindow	CLASSIC	shows a window (headless stub)
+0xA951	SetWTitle	CLASSIC	sets window title (headless stub)
+0xA952	GetNewWindow	CLASSIC	creates window from resource (headless stub)
+0xA953	GetWTitle	CLASSIC	gets window title (headless stub)
+
+# Menu Manager (CLASSIC: headless stubs)
+0xA930	InitMenus	CLASSIC	initializes menu bar (headless stub)
+0xA931	NewMenu	CLASSIC	creates an empty menu (headless stub)
+0xA932	DisposeMenu	CLASSIC	disposes a menu (headless stub)
+0xA934	SetMenuBar	CLASSIC	installs menu bar (headless stub)
+0xA935	GetMenuBar	CLASSIC	returns menu bar handle (headless stub)
+0xA936	DrawMenuBar	CLASSIC	draws the menu bar (headless stub)
+
+# Resource Manager (CLASSIC: reads resources from the resource fork)
+0xA996	InitResources	CLASSIC	initializes the Resource Manager
+0xA997	RsrcZoneInit	CLASSIC	initializes the resource zone
+0xA9A0	GetResource	CLASSIC	loads a resource by type and ID
+0xA9A2	GetNamedResource	CLASSIC	loads a resource by type and name
+0xA9A3	CountResources	CLASSIC	counts resources of a type
+0xA9A4	GetIndResource	CLASSIC	gets the nth resource of a type
+0xA9A5	UniqueID	CLASSIC	returns an unused resource ID
+0xA9A6	ReleaseResource	CLASSIC	releases a resource handle
+0xA9A8	HomeResFile	CLASSIC	returns the file refnum of a resource's file
+0xA9AA	GetResFileAttrs	CLASSIC	returns resource file attributes
+0xA9AB	SetResFileAttrs	CLASSIC	sets resource file attributes
+0xA9AF	CurResFile	CLASSIC	returns the current resource file refnum
+
+# Toolbox event and dialog stubs (headless)
+0xA8D6	SysEdit	TODO	edit command for dialogs and text
+0xA8D7	DialogSelect	TODO	handles dialog mouse/key events
+0xA9C4	ModalDialog	TODO	runs a modal dialog event loop
+0xA9D6	StopAlert	TODO	displays a stop alert
+0xA9D5	NoteAlert	TODO	displays a note alert
+0xA9D7	CautionAlert	TODO	displays a caution alert
 
 # Default unimplemented trap (ABSENT: shares _Unimplemented entry)
 0xA89F	_Unimplemented	ABSENT	the entry every absent trap slot shares
