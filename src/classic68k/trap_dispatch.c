@@ -306,6 +306,52 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
+	/* Control Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA945:   /* GetNewControl: create control from template. */
+	case 0xA946:   /* NewControl: create control programmatically. */
+	case 0xA947:   /* DisposeControl: dispose a control. */
+	case 0xA948:   /* KillControls: dispose all controls. */
+	case 0xA949:   /* ShowControl: show a control. */
+	case 0xA94A:   /* HideControl: hide a control. */
+	case 0xA94B:   /* HiliteControl: highlight/unhighlight a control. */
+	case 0xA954:   /* SetCtlValue: set control value. */
+	case 0xA955:   /* GetCtlValue: return control value. */
+	case 0xA956:   /* SetCtlMin: set control minimum. */
+	case 0xA957:   /* GetCtlMin: return control minimum. */
+	case 0xA958:   /* SetCtlMax: set control maximum. */
+	case 0xA959:   /* GetCtlMax: return control maximum. */
+	case 0xA95C:   /* TrackControl: track mouse in control. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Dialog Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA980:   /* GetNewDialog: create dialog from template. */
+	case 0xA981:   /* NewDialog: create dialog programmatically. */
+	case 0xA982:   /* DisposDialog: dispose a dialog. */
+	case 0xA983:   /* DrawDialog: draw a dialog. */
+	case 0xA984:   /* DrawOneDialogItem: draw one dialog item. */
+	case 0xA9B1:   /* IsDialogEvent: check if event is for dialog. */
+	case 0xA9B3:   /* EditDialogText: edit dialog text. */
+	case 0xA9B5:   /* GetDialogItem: return dialog item. */
+	case 0xA9B6:   /* SetDialogItem: set dialog item. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Standard File Package traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA9D0:   /* StandardGetFile: display standard open dialog. */
+	case 0xA9D1:   /* StandardPutFile: display standard save dialog. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */

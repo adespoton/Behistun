@@ -91,6 +91,40 @@
 0xA935	GetMenuBar	CLASSIC	returns menu bar handle (headless stub)
 0xA936	DrawMenuBar	CLASSIC	draws the menu bar (headless stub)
 
+# Control Manager (CLASSIC: headless stubs)
+0xA945	GetNewControl	CLASSIC	creates control from template (headless stub)
+0xA946	NewControl	CLASSIC	creates control programmatically (headless stub)
+0xA947	DisposeControl	CLASSIC	disposes a control (headless stub)
+0xA948	KillControls	CLASSIC	disposes all controls (headless stub)
+0xA949	ShowControl	CLASSIC	shows a control (headless stub)
+0xA94A	HideControl	CLASSIC	hides a control (headless stub)
+0xA94B	HiliteControl	CLASSIC	highlights/unhighlights a control (headless stub)
+0xA954	SetCtlValue	CLASSIC	sets control value (headless stub)
+0xA955	GetCtlValue	CLASSIC	returns control value (headless stub)
+0xA956	SetCtlMin	CLASSIC	sets control minimum (headless stub)
+0xA957	GetCtlMin	CLASSIC	returns control minimum (headless stub)
+0xA958	SetCtlMax	CLASSIC	sets control maximum (headless stub)
+0xA959	GetCtlMax	CLASSIC	returns control maximum (headless stub)
+0xA95C	TrackControl	CLASSIC	tracks mouse in control (headless stub)
+
+# Dialog Manager (CLASSIC: headless stubs)
+0xA980	GetNewDialog	CLASSIC	creates dialog from template (headless stub)
+0xA981	NewDialog	CLASSIC	creates dialog programmatically (headless stub)
+0xA982	DisposDialog	CLASSIC	disposes a dialog (headless stub)
+0xA983	DrawDialog	CLASSIC	draws a dialog (headless stub)
+0xA984	DrawOneDialogItem	CLASSIC	draws one dialog item (headless stub)
+0xA9B0	ModalDialog	TODO	runs a modal dialog event loop
+0xA9B1	IsDialogEvent	CLASSIC	checks if event is for dialog (headless stub)
+0xA9B2	DialogSelect	TODO	handles dialog mouse/key events
+0xA9B3	EditDialogText	CLASSIC	edits dialog text (headless stub)
+0xA9B5	GetDialogItem	CLASSIC	returns dialog item (headless stub)
+0xA9B6	SetDialogItem	CLASSIC	sets dialog item (headless stub)
+0xA9B7	FindDialogItem	TODO	finds dialog item for event
+
+# Standard File Package (CLASSIC: headless stubs)
+0xA9D0	StandardGetFile	CLASSIC	displays standard open dialog (headless stub)
+0xA9D1	StandardPutFile	CLASSIC	displays standard save dialog (headless stub)
+
 # Resource Manager (CLASSIC: reads resources from the resource fork)
 0xA996	InitResources	CLASSIC	initializes the Resource Manager
 0xA997	RsrcZoneInit	CLASSIC	initializes the resource zone
