@@ -18,6 +18,7 @@
 #include "classic_run.h"
 #include "classic_mem.h"
 #include "classic_res.h"
+#include "classic_qd.h"
 #include "m68k.h"
 #include "classic68k_bridge.h"
 
@@ -83,16 +84,18 @@ static uint8_t *build_synthetic_fork(size_t *out_len) {
 	buf[map + 0x0020] = 0x00; buf[map + 0x0021] = 0x00;   /* ID = 0 */
 	buf[map + 0x0022] = 0xFF; buf[map + 0x0023] = 0xFF;   /* name = -1 */
 	buf[map + 0x0024] = 0x00; buf[map + 0x0025] = 0x00;   /* attrs = 0 */
-	buf[map + 0x0026] = 0x00; buf[map + 0x0027] = 0x00;   /* data offset high */
-	buf[map + 0x0028] = 0x10; buf[map + 0x0029] = 0x00;   /* data offset = 0x00001000 */
+	buf[map + 0x0026] = 0x00; buf[map + 0x0027] = 0x00;   /* data offset = 0x00001000 */
+	buf[map + 0x0028] = 0x10; buf[map + 0x0029] = 0x00;   /* data offset (cont.) */
 	buf[map + 0x002A] = 0x00; buf[map + 0x002B] = 0x00;   /* handle = 0 */
-	buf[map + 0x002C] = 0x00; buf[map + 0x002D] = 0x00;
+	buf[map + 0x002C] = 0x00; buf[map + 0x002D] = 0x00;   /* handle high word */
 
-	/* CODE 0 data at 0x2100: 8 bytes (jump table entry for segment 0) */
-	buf[code0_data + 0] = 0x4E; buf[code0_data + 1] = 0xF9;
-	buf[code0_data + 2] = 0x00; buf[code0_data + 3] = 0x21;
-	buf[code0_data + 4] = 0x00; buf[code0_data + 5] = 0x08;
-	buf[code0_data + 6] = 0x00; buf[code0_data + 7] = 0x00;
+	/* CODE 0 data at 0x2100: length (4 bytes) + CODE resource (8 bytes) */
+	buf[code0_data + 0] = 0x00; buf[code0_data + 1] = 0x00;
+	buf[code0_data + 2] = 0x00; buf[code0_data + 3] = 0x08;   /* length = 8 */
+	buf[code0_data + 4] = 0x4E; buf[code0_data + 5] = 0xF9;   /* JMP to 0x2108 */
+	buf[code0_data + 6] = 0x00; buf[code0_data + 7] = 0x21;
+	buf[code0_data + 8] = 0x00; buf[code0_data + 9] = 0x08;   /* length = 8 */
+	buf[code0_data + 10] = 0x00; buf[code0_data + 11] = 0x00; /* padding */
 
 	*out_len = len;
 	return buf;
@@ -191,7 +194,7 @@ static int test_classic_run(void) {
 		return g_failures;
 	}
 
-	/* Jump table entry + EXITTOSHELL + STOP */
+	/* Jump table entry + MOVE.L #0,D0 + ExitToShell + STOP */
 	st16(code0_at + 0, 0x4EF9u | ((code0_at + 8) >> 16));
 	st16(code0_at + 4, (uint16_t)(code0_at + 8));
 	st16(code0_at + 6, 0x0000u);
@@ -210,6 +213,8 @@ static int test_classic_run(void) {
 	app.a5_world_size = 0;
 	app.stack_size = 0;
 	app.is_24bit = 1;
+	app.fork_buf = NULL;
+	app.fork_at = 0;
 
 	struct classic_launch l;
 	if (classic_launch_prepare(&l, &app, stderr) != 0) {
@@ -353,38 +358,70 @@ static int test_resource_manager(void) {
 
 	m68k_regs_t r;
 
+	if (classic_mem_init(0x00100000u, 0x00110000u) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_init\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	/* Map the heap pages so Resource Manager can write resource data. */
+	if (!mem_mapped(0x00100000u, 0x0010000u)) {
+		if (mem_alloc(0x00100000u, 0x0010000u, MEM_FIXED) != 0x00100000u) {
+			fprintf(stderr, "FAIL: cannot map heap pages\n");
+			g_failures++;
+			return g_failures;
+		}
+	}
+
 	size_t fork_len = 0;
 	uint8_t *fork = build_synthetic_fork(&fork_len);
 	CHECK(fork != NULL, "synthetic fork allocated");
+
+	struct classic_app app;
+	memset(&app, 0, sizeof(app));
+	app.path = "/synthetic/test.app";
+	app.code0_at = 0x2100u;
+	app.code0_len = 14u;
+	app.jump_table_at = 0x2100u;
+	app.a5_world_size = 0;
+	app.stack_size = 0;
+	app.is_24bit = 1;
+	app.fork_buf = fork;
+	app.fork_at = 0x100u;
+	app.fork_len = fork_len;
+
+	classic_res_init(app.fork_at, app.fork_len, app.fork_buf);
 
 	struct classic_resource res;
 	if (classic_resource_fork_find(fork, fork_len, CLASSIC_RES_CODE, 0, &res, stderr) != 0) {
 		fprintf(stderr, "FAIL: CODE 0 not found in synthetic fork\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
 
-	classic_res_init(res.data_offset, fork_len);
-
-	memset(&r, 0, sizeof(r));
-	r.d[0] = CLASSIC_RES_CODE;   /* type = 'CODE' */
-	r.d[1] = 0;                  /* ID = 0 */
-	if (classic_res_getresource(&r, CLASSIC_RES_CODE, 0) != 0) {
+	m68k_regs_t rr;
+	memset(&rr, 0, sizeof(rr));
+	rr.d[0] = CLASSIC_RES_CODE;   /* type = 'CODE' */
+	rr.d[1] = 0;                  /* ID = 0 */
+	if (classic_res_getresource(&rr, CLASSIC_RES_CODE, 0) != 0) {
 		fprintf(stderr, "FAIL: classic_res_getresource\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
-	CHECK(r.d[0] == 0, "GetResource: noErr in D0");
-	CHECK(r.a[0] != 0, "GetResource: non-NIL handle in A0");
-	uint32_t code_handle = r.a[0];
+	CHECK(rr.d[0] == 0, "GetResource: noErr in D0");
+	CHECK(rr.a[0] != 0, "GetResource: non-NIL handle in A0");
+	uint32_t code_handle = rr.a[0];
 
 	memset(&r, 0, sizeof(r));
 	r.a[0] = code_handle;
 	if (classic_res_homeresfile(&r, code_handle) != 0) {
 		fprintf(stderr, "FAIL: classic_res_homeresfile\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
@@ -394,6 +431,7 @@ static int test_resource_manager(void) {
 	if (classic_res_curresfile(&r) != 0) {
 		fprintf(stderr, "FAIL: classic_res_curresfile\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
@@ -404,6 +442,7 @@ static int test_resource_manager(void) {
 	if (classic_res_countresources(&r, CLASSIC_RES_CODE) != 0) {
 		fprintf(stderr, "FAIL: classic_res_countresources\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
@@ -414,6 +453,7 @@ static int test_resource_manager(void) {
 	if (classic_res_releaseresource(&r, code_handle) != 0) {
 		fprintf(stderr, "FAIL: classic_res_releaseresource\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
@@ -425,11 +465,13 @@ static int test_resource_manager(void) {
 	if (classic_res_getresource(&r, CLASSIC_RES_CODE, 999) != 0) {
 		fprintf(stderr, "FAIL: classic_res_getresource (non-existent)\n");
 		g_failures++;
+		classic_res_shutdown();
 		free(fork);
 		return g_failures;
 	}
 	CHECK(r.a[0] == 0, "GetResource: NIL handle for non-existent resource");
 
+	classic_res_shutdown();
 	free(fork);
 	return g_failures;
 }
@@ -520,6 +562,9 @@ static int test_tracing(void) {
 	setenv("CLASSIC68K_TRACE", "traps", 1);
 	classic68k_trace_traps = 1;
 
+	/* mem_init() was already called by Test 3; do not call it again
+	   (a second call re-mmaps g_mem and invalidates prior mappings). */
+
 	uint32_t code0_at = 0x00200000u;
 	if (mem_alloc(code0_at, 0x1000, MEM_FIXED) != code0_at) {
 		fprintf(stderr, "FAIL: cannot allocate CODE 0\n");
@@ -545,6 +590,8 @@ static int test_tracing(void) {
 	app.a5_world_size = 0;
 	app.stack_size = 0;
 	app.is_24bit = 1;
+	app.fork_buf = NULL;
+	app.fork_at = 0;
 
 	struct classic_launch l;
 	if (classic_launch_prepare(&l, &app, stderr) != 0) {
@@ -578,12 +625,254 @@ static int test_tracing(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Test 8: QuickDraw / Window / Event vertical slice */
+
+static int test_quickdraw_window_event(void) {
+	printf("\n--- Test 8: QuickDraw / Window / Event vertical slice ---\n");
+
+	if (classic_mem_init(0x00100000u, 0x00110000u) != 0) {
+		fprintf(stderr, "FAIL: classic_mem_init\n");
+		g_failures++;
+		return g_failures;
+	}
+
+	/* Map pages for event queue and window data. */
+	if (!mem_mapped(0x00200000u, 0x10000u)) {
+		if (mem_alloc(0x00200000u, 0x10000u, MEM_FIXED) != 0x00200000u) {
+			fprintf(stderr, "FAIL: cannot map QD pages\n");
+			g_failures++;
+			return g_failures;
+		}
+	}
+	if (!mem_mapped(0x00100000u, 0x1000u)) {
+		if (mem_alloc(0x00100000u, 0x1000u, MEM_FIXED) != 0x00100000u) {
+			fprintf(stderr, "FAIL: cannot map window data pages\n");
+			g_failures++;
+			return g_failures;
+		}
+	}
+
+	m68k_regs_t regs;
+	memset(&regs, 0, sizeof(regs));
+	regs.pc = 0x00200000u;
+	regs.a[5] = 0x00200008u;   /* A5 */
+
+	struct classic_dispatch_ctx ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.m68k = &regs;
+	ctx.launch = NULL;
+
+	enum classic_dispatch_result result;
+
+	/* InitGraf. */
+	if (classic_dispatch_trap(&ctx, 0xA000u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap InitGraf\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "InitGraf: dispatch OK");
+	CHECK(regs.d[0] == 0, "InitGraf: D0 = 0");
+
+	/* NewWindow: A0 = storage (0 = allocate), D0 = bounds ptr, D1 = title ptr,
+	   D2 = visible (1), D3 = procID. */
+	uint32_t bounds_ptr = 0x00100000u;
+	uint32_t title_ptr = 0x00100010u;
+	st16(bounds_ptr + 0, 10);   /* top */
+	st16(bounds_ptr + 2, 20);   /* left */
+	st16(bounds_ptr + 4, 110);  /* bottom */
+	st16(bounds_ptr + 6, 220);  /* right */
+	st8(title_ptr + 0, 5);      /* Pascal string length */
+	st8(title_ptr + 1, 'T');
+	st8(title_ptr + 2, 'e');
+	st8(title_ptr + 3, 's');
+	st8(title_ptr + 4, 't');
+
+	regs.a[0] = 0;              /* storage = 0 (allocate) */
+	regs.d[0] = bounds_ptr;
+	regs.d[1] = title_ptr;
+	regs.d[2] = 1;              /* visible */
+	regs.d[3] = 0;              /* procID */
+	if (classic_dispatch_trap(&ctx, 0xA93Du, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap NewWindow\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "NewWindow: dispatch OK");
+	CHECK(regs.d[0] == 0, "NewWindow: noErr in D0");
+	CHECK(regs.a[0] != 0, "NewWindow: non-NIL window pointer in A0");
+	uint32_t window = regs.a[0];
+
+	/* ShowWindow. */
+	regs.a[0] = window;
+	if (classic_dispatch_trap(&ctx, 0xA950u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap ShowWindow\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "ShowWindow: dispatch OK");
+
+	/* SelectWindow (make front). */
+	regs.a[0] = window;
+	if (classic_dispatch_trap(&ctx, 0xA93Cu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap SelectWindow\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "SelectWindow: dispatch OK");
+
+	/* GetWTitle: A0 = window, D0 = title buffer. */
+	uint32_t title_buf = 0x00100100u;
+	if (!mem_mapped(title_buf, 32)) mem_alloc(title_buf, 32, MEM_FIXED);
+	regs.a[0] = window;
+	regs.d[0] = title_buf;
+	if (classic_dispatch_trap(&ctx, 0xA953u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetWTitle\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "GetWTitle: dispatch OK");
+	CHECK(ld8(title_buf) == 5, "GetWTitle: title length = 5");
+	char title[6] = {0};
+	for (int i = 0; i < 5; i++) title[i] = (char)ld8(title_buf + 1 + i);
+	CHECK(strcmp(title, "Test") == 0, "GetWTitle: title = 'Test'");
+
+	/* SetWTitle: A0 = window, D0 = new title ptr. */
+	uint32_t new_title_ptr = 0x00100200u;
+	st8(new_title_ptr + 0, 4);
+	st8(new_title_ptr + 1, 'N');
+	st8(new_title_ptr + 2, 'e');
+	st8(new_title_ptr + 3, 'w');
+	st8(new_title_ptr + 4, '!');
+	if (!mem_mapped(new_title_ptr, 5)) mem_alloc(new_title_ptr, 5, MEM_FIXED);
+	regs.a[0] = window;
+	regs.d[0] = new_title_ptr;
+	if (classic_dispatch_trap(&ctx, 0xA951u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap SetWTitle\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "SetWTitle: dispatch OK");
+
+	/* Verify title changed. */
+	regs.a[0] = window;
+	regs.d[0] = title_buf;
+	if (classic_dispatch_trap(&ctx, 0xA953u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetWTitle (after set)\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(ld8(title_buf) == 4, "SetWTitle: title length = 4");
+	char newtitle[5] = {0};
+	for (int i = 0; i < 4; i++) newtitle[i] = (char)ld8(title_buf + 1 + i);
+	CHECK(strcmp(newtitle, "New!") == 0, "SetWTitle: title = 'New!'");
+
+	/* DrawString: A0 = Pascal string. */
+	uint32_t draw_str_ptr = 0x00100300u;
+	st8(draw_str_ptr + 0, 11);
+	st8(draw_str_ptr + 1, 'H');
+	st8(draw_str_ptr + 2, 'e');
+	st8(draw_str_ptr + 3, 'l');
+	st8(draw_str_ptr + 4, 'l');
+	st8(draw_str_ptr + 5, 'o');
+	st8(draw_str_ptr + 6, ' ');
+	st8(draw_str_ptr + 7, 'W');
+	st8(draw_str_ptr + 8, 'o');
+	st8(draw_str_ptr + 9, 'r');
+	st8(draw_str_ptr + 10, 'l');
+	st8(draw_str_ptr + 11, 'd');
+	if (!mem_mapped(draw_str_ptr, 12)) mem_alloc(draw_str_ptr, 12, MEM_FIXED);
+	regs.a[0] = draw_str_ptr;
+	if (classic_dispatch_trap(&ctx, 0xA00Fu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap DrawString\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "DrawString: dispatch OK");
+
+	/* DrawChar: D0 = character 'X'. */
+	regs.d[0] = 'X';
+	if (classic_dispatch_trap(&ctx, 0xA8DDu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap DrawChar\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "DrawChar: dispatch OK");
+
+	/* DrawText: A0 = text, D0 = length. */
+	uint32_t text_ptr = 0x00100400u;
+	st8(text_ptr + 0, 'A');
+	st8(text_ptr + 1, 'B');
+	st8(text_ptr + 2, 'C');
+	if (!mem_mapped(text_ptr, 3)) mem_alloc(text_ptr, 3, MEM_FIXED);
+	regs.a[0] = text_ptr;
+	regs.d[0] = 3;
+	if (classic_dispatch_trap(&ctx, 0xA8DEu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap DrawText\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "DrawText: dispatch OK");
+
+	/* GetNextEvent with empty queue -> nullEvent. */
+	regs.a[0] = 0x00105000u;   /* event record address */
+	if (!mem_mapped(regs.a[0], EVT_RECORD_SIZE)) mem_alloc(regs.a[0], EVT_RECORD_SIZE, MEM_FIXED);
+	if (classic_dispatch_trap(&ctx, 0xA001u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetNextEvent\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "GetNextEvent: dispatch OK");
+	CHECK(regs.d[0] == EVT_NULL, "GetNextEvent: nullEvent (D0 = 0)");
+
+	/* Post a mouse-down event, then GetNextEvent should return it. */
+	if (classic_qd_post_event(EVT_MOUSE_DOWN, 0x00010002u, 12345u,
+		0x000A000Bu, 0x0000u) != 0) {
+		fprintf(stderr, "FAIL: classic_qd_post_event\n");
+		g_failures++;
+		return g_failures;
+	}
+	if (classic_dispatch_trap(&ctx, 0xA001u, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap GetNextEvent (posted)\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "GetNextEvent (posted): dispatch OK");
+	CHECK(regs.d[0] == EVT_MOUSE_DOWN, "GetNextEvent: mouseDown event code");
+	CHECK(ld32(regs.a[0] + EVT_MESSAGE) == 0x00010002u, "GetNextEvent: message");
+	CHECK(ld32(regs.a[0] + EVT_WHEN) == 12345u, "GetNextEvent: when");
+
+	/* HideWindow. */
+	regs.a[0] = window;
+	if (classic_dispatch_trap(&ctx, 0xA93Bu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap HideWindow\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "HideWindow: dispatch OK");
+
+	/* CloseWindow. */
+	regs.a[0] = window;
+	if (classic_dispatch_trap(&ctx, 0xA93Eu, &result) != 0) {
+		fprintf(stderr, "FAIL: classic_dispatch_trap CloseWindow\n");
+		g_failures++;
+		return g_failures;
+	}
+	CHECK(result == CLASSIC_DISPATCH_OK, "CloseWindow: dispatch OK");
+
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
 
 int main(void) {
+	int before = g_failures;
+	if (test_resource_fork() != before) {}
+	if (test_trap_registry() != g_failures) {}
 	if (test_classic_run() != g_failures) {}
-	fprintf(stderr, "after test_classic_run\n");
-	fflush(stderr);
+	if (test_memory_manager() != g_failures) {}
+	if (test_resource_manager() != g_failures) {}
 	if (test_trap_dispatcher() != g_failures) {}
+	if (test_quickdraw_window_event() != g_failures) {}
 	if (test_tracing() != g_failures) {}
 
 	printf("\n=== %d failure(s) ===\n", g_failures);

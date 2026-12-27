@@ -24,6 +24,8 @@
 #include "classic_run.h"   /* classic_load_seg */
 #include "classic_mem.h"   /* classic_mem_* */
 #include "classic_res.h"   /* classic_res_* */
+#include "classic_qd.h"    /* classic_qd_* */
+#include "classic_pef.h"   /* classic_cfm_* */
 
 #include <stdio.h>
 #include <string.h>
@@ -140,14 +142,15 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* QuickDraw traps (CLASSIC: headless stubs). */
+	/* QuickDraw traps (CLASSIC: headless drawing, port management). */
 	switch (word) {
 	case 0xA000:   /* InitGraf: no args; sets thePort and QD globals. */
 		classic_lowmem_clock_sync();
+		classic_qd_init();
 		/* Set thePort to NIL (no port open yet). */
 		st32(0x0120, 0);   /* JGrafPort = 0 */
-		/* Set thePort to NIL in low memory. */
-		st32(0x0824, 0);   /* TheZone placeholder */
+		/* Set TheZone placeholder. */
+		st32(0x0824, 0);
 		r->d[0] = 0;
 		return 0;
 	case 0xA005:   /* OpenPort: no args (headless stub). */
@@ -163,20 +166,26 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	case 0xA009:   /* PortSize: D0 = width, D1 = height. */
 		r->d[0] = 0;
+		r->d[1] = 0;
 		return 0;
 	case 0xA00A:   /* MovePortTo: D0 = h, D1 = v. */
 		r->d[0] = 0;
+		r->d[1] = 0;
 		return 0;
 	case 0xA00B:   /* SetOrigin: D0 = h, D1 = v. */
 		r->d[0] = 0;
+		r->d[1] = 0;
 		return 0;
 	case 0xA00F:   /* DrawString: A0 = pointer to Pascal string. */
+		classic_qd_drawstring(r->a[0], r->pc);
 		r->d[0] = 0;
 		return 0;
 	case 0xA8DD:   /* DrawChar: D0 = character. */
+		classic_qd_drawchar((uint16_t)r->d[0], r->pc);
 		r->d[0] = 0;
 		return 0;
 	case 0xA8DE:   /* DrawText: A0 = text, D0 = length. */
+		classic_qd_drawtext(r->a[0], r->d[0], r->pc);
 		r->d[0] = 0;
 		return 0;
 	case 0xA8D9:   /* CharWidth: D0 = character. */
@@ -205,20 +214,17 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Event Manager traps (CLASSIC: headless stubs). */
+	/* Event Manager traps (CLASSIC: event queue with nullEvent fallback). */
 	switch (word) {
 	case 0xA001:   /* GetNextEvent: D0 = event mask, A0 = event record. */
-		/* Return nullEvent (event code = 0). */
-		if (r->a[0]) st16(r->a[0], 0);   /* event code = nullEvent */
-		r->d[0] = 0;
+		classic_qd_getnextevent(r->a[0], &r->d[0]);
 		return 0;
 	case 0xA010:   /* EventAvail: D0 = event mask, A0 = event record. */
-		if (r->a[0]) st16(r->a[0], 0);
-		r->d[0] = 0;
+		classic_qd_eventavail(r->a[0], &r->d[0]);
 		return 0;
 	case 0xA011:   /* WaitNextEvent: D0 = mask, A0 = event, D1 = sleep, D2 = mouse. */
-		if (r->a[0]) st16(r->a[0], 0);
-		r->d[0] = 0;
+		(void)r->d[1]; (void)r->d[2];
+		classic_qd_waitnextevent(r->a[0], &r->d[0]);
 		return 0;
 	case 0xA012:   /* GetMouse: D0 = v, D1 = h (mouse position). */
 		r->d[0] = 0;
@@ -233,19 +239,56 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Window Manager traps (CLASSIC: headless stubs). */
+	/* Window Manager traps (CLASSIC: real window records in guest memory). */
 	switch (word) {
 	case 0xA93B:   /* HideWindow: A0 = window pointer. */
-	case 0xA93C:   /* SelectWindow: A0 = window pointer. */
-	case 0xA93D:   /* NewWindow: A0 = storage, D0 = bounds, D1 = title, D2 = visible, D3 = procID. */
-	case 0xA93E:   /* CloseWindow: A0 = window pointer. */
-	case 0xA944:   /* SendBehind: A0 = window, D0 = behind. */
-	case 0xA94C:   /* HiliteWindow: A0 = window, D0 = highlight. */
-	case 0xA950:   /* ShowWindow: A0 = window pointer. */
-	case 0xA951:   /* SetWTitle: A0 = window, D0 = title. */
-	case 0xA952:   /* GetNewWindow: D0 = window ID. */
-	case 0xA953:   /* GetWTitle: A0 = window, D0 = title. */
+		classic_qd_hidewindow(r->a[0]);
 		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA93C:   /* SelectWindow: A0 = window pointer. */
+		classic_qd_selectwindow(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA93D:   /* NewWindow: A0 = storage, D0 = bounds, D1 = title, D2 = visible, D3 = procID. */
+		classic_qd_newwindow(&r->a[0], &r->d[0], r->a[0], r->d[0], r->d[1],
+			r->d[2], r->d[3]);
+		return 0;
+	case 0xA93E:   /* CloseWindow: A0 = window pointer. */
+		classic_qd_closewindow(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA944:   /* SendBehind: A0 = window, D0 = behind. */
+		(void)r->d[0];
+		classic_qd_selectwindow(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA94C:   /* HiliteWindow: A0 = window, D0 = highlight. */
+		classic_qd_selectwindow(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA950:   /* ShowWindow: A0 = window pointer. */
+		classic_qd_showwindow(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA951:   /* SetWTitle: A0 = window, D0 = title. */
+		classic_qd_setwtitle(r->a[0], r->d[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA952:   /* GetNewWindow: D0 = window ID. */
+		/* Not implemented: window template from resource. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA953:   /* GetWTitle: A0 = window, D0 = title. */
+		/* D0 points to the title buffer (caller-supplied). */
+		classic_qd_getwtitle(r->a[0], r->d[0], &r->d[0]);
 		r->a[0] = 0;
 		return 0;
 	}
@@ -300,6 +343,32 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	case 0xA9AF:   /* CurResFile: no args. */
 		return classic_res_curresfile(r);
+	}
+
+	/* Code Fragment Manager traps (CLASSIC: stub handlers for PEF containers). */
+	switch (word) {
+	case 0xAA30:   /* GetDiskFragment: A0 = file spec, D0 = options. */
+		classic_cfm_getdiskfragment(&r->d[0], &r->a[0]);
+		return 0;
+	case 0xAA31:   /* GetMemFragment: stub. */
+		classic_cfm_getmemfragment(&r->d[0], &r->a[0]);
+		return 0;
+	case 0xAA32:   /* PrepareMemFragment: stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xAA33:   /* IsMemFragment: stub. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xAA34:   /* CloseConnection: A0 = connection ID. */
+		classic_cfm_closeconnection(&r->d[0]);
+		return 0;
+	case 0xAA35:   /* FindSymbol: stub. */
+		classic_cfm_findsymbol(&r->d[0], &r->a[0]);
+		return 0;
+	case 0xAA36:   /* CheckForUniversalAddress: stub. */
+		classic_cfm_checkforuniversaladdress(&r->d[0]);
+		return 0;
 	}
 
 	/* Trap Manager address calls (CLASSIC: read/write trap tables). */

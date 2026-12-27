@@ -30,12 +30,21 @@ extern "C" {
    and (for the initial profile) no cfrg/PEF container. */
 struct classic_app {
 	const char *path;      /* application file path (caller-owned) */
-	uint32_t code0_at;     /* guest address of CODE 0 bytes */
+	uint32_t code0_at;     /* guest address of CODE 0 bytes (CODE apps) */
 	uint32_t code0_len;    /* length of CODE 0 */
 	uint16_t jump_table_at;/* guest address of the jump table (from CODE 0) */
 	uint32_t a5_world_size;/* recommended A5 world size (from SIZE resource, else default) */
 	uint32_t stack_size;   /* recommended stack size (from SIZE resource, else default) */
 	int is_24bit;          /* 1 if the app runs with 24-bit addressing */
+	const uint8_t *fork_buf; /* host pointer to resource fork data */
+	uint32_t fork_at;      /* guest address of resource fork start */
+	uint32_t fork_len;     /* length of resource fork data */
+	/* CFM/PEF support: set when the app is a CFM application (cfrg present). */
+	const uint8_t *pef_buf;  /* host pointer to PEF container (data fork) */
+	uint32_t pef_at;         /* guest address where PEF was loaded */
+	uint32_t pef_len;        /* length of PEF container */
+	uint32_t pef_entry;      /* guest entry point (code section start) */
+	int is_cfm;              /* 1 if this is a CFM/PEF application */
 };
 
 /* Trace mode: set by the CLASSIC68K_TRACE environment variable ("traps"). */
@@ -47,10 +56,12 @@ void classic68k_trace_trap(uint16_t trap_word, const m68k_regs_t *r);
 
 /* Recognise a classic CODE application at `path`.
    Returns 0 and fills *app if it is a classic CODE app,
-   CLASSIC_NOT_CLASSIC (-1) if it is not (PEF/CFM or no CODE 0),
+   CLASSIC_IS_CFM (2) if it is a CFM/PEF application,
+   CLASSIC_NOT_CLASSIC (-1) if it is not (no CODE 0 and no cfrg),
    or CLASSIC_ERR_FAILURE after printing a message on err. */
 #define CLASSIC_NOT_CLASSIC (-1)
 #define CLASSIC_ERR_FAILURE 1
+#define CLASSIC_IS_CFM 2
 
 int classic_recognise_app(struct classic_app *app, const char *path, FILE *err);
 

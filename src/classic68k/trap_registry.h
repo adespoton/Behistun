@@ -54,7 +54,7 @@ size_t classic68k_trap_count(void);
 const struct classic68k_trap_entry *classic68k_trap_at(size_t index);
 
 /* Path to the registry TSV (set at build time or via CLASSIC68K_TRAPS_TSV). */
-extern const char *classic68k_traps_tsv_path;
+extern const char *classic68k_traps_tsv_path(void);
 
 /* Trap call statistics, used by tracing mode (Phase 5). */
 struct classic68k_trap_stat {

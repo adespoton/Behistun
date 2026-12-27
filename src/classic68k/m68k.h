@@ -46,9 +46,10 @@ typedef struct {
     int stopped;            /* run is over */
 } m68k_regs_t;
 
-/* CPU model. Only 68000 is supported in the initial profile. */
+/* CPU model. */
 typedef enum {
-    M68K_MODEL_68000 = 0,
+    M68K_MODEL_68000 = 0,   /* Motorola 68000 (initial profile) */
+    M68K_MODEL_68020 = 1,   /* Motorola 68020 (32-bit, more instructions) */
 } m68k_model_t;
 
 /* Event returned by m68k_run. Kind in the top byte, argument in the low 24 bits. */

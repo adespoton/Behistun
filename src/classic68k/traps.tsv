@@ -113,5 +113,16 @@
 0xA9D5	NoteAlert	TODO	displays a note alert
 0xA9D7	CautionAlert	TODO	displays a caution alert
 
+# Code Fragment Manager (CFM) (CLASSIC: stub handlers for PEF containers).
+# CFM applications are identified by a 'cfrg' resource; their code lives in
+# the data fork as a PEF container.
+0xAA30	GetDiskFragment	CLASSIC	locate and load a code fragment from disk
+0xAA31	GetMemFragment	CLASSIC	locate and load a code fragment from memory
+0xAA32	PrepareMemFragment	CLASSIC	prepare a memory-loaded code fragment
+0xAA33	IsMemFragment	CLASSIC	test whether a handle holds a code fragment
+0xAA34	CloseConnection	CLASSIC	close a connection to a code fragment
+0xAA35	FindSymbol	CLASSIC	find a symbol in a code fragment
+0xAA36	CheckForUniversalAddress	CLASSIC	check if an address is universal
+
 # Default unimplemented trap (ABSENT: shares _Unimplemented entry)
 0xA89F	_Unimplemented	ABSENT	the entry every absent trap slot shares

@@ -43,103 +43,119 @@ static int g_res_inited = 0;
 
 /* The application's resource fork data (guest memory address + length). */
 static uint32_t g_res_fork_at = 0;
+static uint8_t *g_res_fork_buf = 0;
 static uint32_t g_res_fork_len = 0;
 
 /* The current resource file refnum (simulated: always 1 for the app's fork). */
 static int16_t g_cur_res_file = 1;
 
 /* Initialize the resource manager with the resource fork data. */
-void classic_res_init(uint32_t fork_at, uint32_t fork_len) {
-	memset(g_resources, 0, sizeof g_resources);
-	g_res_fork_at = fork_at;
-	g_res_fork_len = fork_len;
-	g_cur_res_file = 1;
-	g_res_inited = 1;
+void classic_res_init(uint32_t fork_at, uint32_t fork_len, const uint8_t *fork_buf) {
+    memset(g_resources, 0, sizeof g_resources);
+    g_res_fork_at = fork_at;
+    g_res_fork_buf = fork_buf;
+    g_res_fork_len = fork_len;
+    g_cur_res_file = 1;
+    g_res_inited = 1;
 }
 
-/* Find a free resource record index. */
+/* Shut down the resource manager: reset static state and drop the host
+   pointer to the resource fork buffer.  Does not free `fork_buf` itself
+   (caller retains ownership).  Call before freeing a fork buffer that was
+   passed to classic_res_init, to avoid a dangling pointer. */
+void classic_res_shutdown(void) {
+    memset(g_resources, 0, sizeof g_resources);
+    g_res_fork_at = 0;
+    g_res_fork_buf = NULL;
+    g_res_fork_len = 0;
+    g_cur_res_file = 1;
+    g_res_inited = 0;
+}
+
+/* Forward declarations. */
 static int classic_res_alloc_index(void) {
-	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
-		if (!g_resources[i].in_use) return i;
-	}
-	return -1;
+    for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+        if (!g_resources[i].in_use) return i;
+    }
+    return -1;
 }
 
-/* Find a resource by type and ID.  Returns index or -1. */
 static int classic_res_find(uint32_t type, int16_t id) {
-	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
-		if (g_resources[i].in_use &&
-		    g_resources[i].type == type &&
-		    g_resources[i].id == id) return i;
-	}
-	return -1;
+    for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+        if (g_resources[i].in_use && g_resources[i].type == type && g_resources[i].id == id) return i;
+    }
+    return -1;
 }
 
 /* Read a big-endian 32-bit value from the resource fork at offset `off`. */
-static uint32_t classic_res_rd32(uint32_t off) {
-	if (off + 4 > g_res_fork_len) return 0;
-	return ld32(g_res_fork_at + off);
+static uint32_t classic_res_rd32(const uint8_t *buf, size_t len, uint32_t off) {
+    if (off + 4 > len) return 0;
+    return ((uint32_t)buf[off] << 24) | ((uint32_t)buf[off + 1] << 16) |
+           ((uint32_t)buf[off + 2] << 8) | (uint32_t)buf[off + 3];
 }
 
 /* Read a big-endian 16-bit value from the resource fork at offset `off`. */
-static uint16_t classic_res_rd16(uint32_t off) {
-	if (off + 2 > g_res_fork_len) return 0;
-	return ld16(g_res_fork_at + off);
+static uint16_t classic_res_rd16(const uint8_t *buf, size_t len, uint32_t off) {
+    if (off + 2 > len) return 0;
+    return (uint16_t)((buf[off] << 8) | buf[off + 1]);
 }
 
 /* Read a byte from the resource fork at offset `off`. */
-static uint8_t classic_res_rd8(uint32_t off) {
-	if (off >= g_res_fork_len) return 0;
-	return g_mem[g_res_fork_at + off];
+static uint8_t classic_res_rd8(const uint8_t *buf, size_t len, uint32_t off) {
+    if (off >= len) return 0;
+    return buf[off];
 }
 
 /* Parse the resource fork map starting at `map_off`.  Looks for a resource
    of `type` with `id`.  If found, copies the data into guest memory and
    creates a resource record.  Returns index or -1. */
-static int classic_res_parse_map(uint32_t map_off, uint32_t type, int16_t id) {
+static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_off,
+	uint32_t type, int16_t id) {
 	/* Map header: data offset at +0, map self offset at +2,
 	   type list offset at +0x0C */
-	if (map_off + 0x10 > g_res_fork_len) return -1;
-	uint32_t data_off = classic_res_rd32(map_off);
-	uint16_t type_list_off = (uint16_t)(classic_res_rd32(map_off + 0x0C) & 0xFFFFu);
+	if (map_off + 0x10 > len) return -1;
+	uint32_t data_off = classic_res_rd32(buf, len, map_off);
+	uint16_t type_list_off = (uint16_t)(classic_res_rd32(buf, len, map_off + 0x0C) & 0xFFFFu);
 	if (type_list_off == 0) return -1;
 
 	size_t tp = map_off + type_list_off;
-	if (tp + 2 > g_res_fork_len) return -1;
-	uint16_t ntypes = classic_res_rd16(tp) + 1;
+	if (tp + 2 > len) return -1;
+	uint16_t ntypes = classic_res_rd16(buf, len, tp) + 1;
 	tp += 2;
 
 	for (uint16_t t = 0; t < ntypes; t++) {
-		if (tp + 8 > g_res_fork_len) return -1;
-		uint32_t ttype = classic_res_rd32(tp);
-		uint16_t nres = classic_res_rd16(tp + 4) + 1;
-		uint16_t ref_list_off = classic_res_rd16(tp + 6);
+		if (tp + 8 > len) return -1;
+		uint32_t ttype = classic_res_rd32(buf, len, tp);
+		uint16_t nres = classic_res_rd16(buf, len, tp + 4) + 1;
+		uint16_t ref_list_off = classic_res_rd16(buf, len, tp + 6);
 		tp += 8;
 
 		if (ttype != type) continue;
 
 		size_t rp = map_off + ref_list_off;
 		for (uint16_t r = 0; r < nres; r++) {
-			if (rp + 12 > g_res_fork_len) return -1;
-			int16_t rid = (int16_t)classic_res_rd16(rp);
+			if (rp + 12 > len) return -1;
+			int16_t rid = (int16_t)classic_res_rd16(buf, len, rp);
 			/* ref list entry: ID(2) name(2) attrs(2) data_offset(4) handle(4) */
-			uint32_t res_data_off = classic_res_rd32(rp + 6);
+			uint32_t res_data_off = classic_res_rd32(buf, len, rp + 6);
 			if (rid == id) {
 				/* Found it.  The data offset is relative to the data area.
 				   The resource data starts at data_area + res_data_off,
 				   and is preceded by a 4-byte length. */
 				uint32_t abs_data_off = map_off + data_off + res_data_off;
-				if (abs_data_off + 4 > g_res_fork_len) return -1;
-				uint32_t data_len = classic_res_rd32(abs_data_off);
+				if (abs_data_off + 4 > len) return -1;
+				uint32_t data_len = classic_res_rd32(buf, len, abs_data_off);
 				uint32_t data_start = abs_data_off + 4;
 
 				/* Allocate guest memory for the resource data. */
 				uint32_t copy_addr = classic_mem_heap_alloc_direct(data_len);
 				if (copy_addr == 0) return -1;
 
-				/* Copy the resource data byte by byte (big-endian preserved). */
+				/* Copy the resource data byte by byte (big-endian preserved).
+				   Only write to guest memory if the pages are mapped. */
+				if (!mem_mapped(copy_addr, data_len)) return -1;
 				for (uint32_t k = 0; k < data_len; k++) {
-					st8(copy_addr + k, classic_res_rd8(data_start + k));
+					st8(copy_addr + k, classic_res_rd8(buf, len, data_start + k));
 				}
 
 				int ri = classic_res_alloc_index();
@@ -156,7 +172,7 @@ static int classic_res_parse_map(uint32_t map_off, uint32_t type, int16_t id) {
 				g_resources[ri].data_len = data_len;
 				g_resources[ri].loaded = 1;
 				g_resources[ri].released = 0;
-				g_resources[ri].attributes = classic_res_rd16(rp + 4);
+				g_resources[ri].attributes = classic_res_rd16(buf, len, rp + 4);
 
 				return ri;
 			}
@@ -182,7 +198,7 @@ int classic_res_getresource(m68k_regs_t *r, uint32_t type, int16_t id) {
 		r->a[0] = g_resources[idx].handle;
 		return 0;
 	}
-	idx = classic_res_parse_map(g_res_fork_at, type, id);
+	idx = classic_res_parse_map(g_res_fork_buf, g_res_fork_len, g_res_fork_at, type, id);
 	if (idx < 0) {
 		r->d[0] = 0;
 		r->a[0] = 0;
@@ -250,7 +266,7 @@ void classic_res_dump(FILE *out) {
 				(char)((g_resources[i].type >> 24) & 0xFF),
 				(char)((g_resources[i].type >> 16) & 0xFF),
 				(char)((g_resources[i].type >> 8) & 0xFF),
-				(char)(g_resources[i].type & 0xFF),
+				(char)((g_resources[i].type & 0xFF)),
 				g_resources[i].id,
 				g_resources[i].handle,
 				g_resources[i].data_addr,

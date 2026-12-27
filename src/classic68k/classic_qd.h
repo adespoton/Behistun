@@ -1,0 +1,144 @@
+#ifndef CLASSIC68K_CLASSIC_QD_H
+#define CLASSIC68K_CLASSIC_QD_H
+
+#include <stdint.h>
+#include <stddef.h>
+#include <stdio.h>
+
+/* classic_qd.h - QuickDraw, Window Manager, and Event Manager vertical slice
+ * (Phase 5+).
+ *
+ * Behistun-owned code. NOT copied from Darling/Moira or Classicus.
+ *
+ * Implements functional (headless) QuickDraw drawing, window management,
+ * and event handling.  Window records live in guest memory; drawing
+ * operations are recorded (no actual pixel output); events are posted to a
+ * guest-memory event queue and consumed by GetNextEvent/WaitNextEvent.
+ *
+ * All addresses are guest addresses (uint32 offsets into g_mem + a).
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* QuickDraw globals offsets (from Inside Macintosh: QuickDraw globals). */
+#define QD_GRAPHICS_PORT   0x0120u   /* JGrafPort: pointer to current GrafPort */
+#define QD_WHITE           0x00A8u   /* White color */
+#define QD_BLACK           0x00AAu   /* Black color */
+#define QD_RANDOM_SEED     0x0160u   /* RandSeed */
+
+/* Event record offsets (16 bytes). */
+#define EVT_WHAT           0u        /* event code (2 bytes) */
+#define EVT_MESSAGE        2u        /* message (4 bytes) */
+#define EVT_WHEN           6u        /* ticks (4 bytes) */
+#define EVT_WHERE          10u       /* mouse location (4 bytes: v then h) */
+#define EVT_MODIFIERS      14u       /* modifier keys (2 bytes) */
+#define EVT_RECORD_SIZE    16u
+
+/* Event codes. */
+#define EVT_NULL           0u
+#define EVT_MOUSE_DOWN     1u
+#define EVT_MOUSE_UP       2u
+#define EVT_KEY_DOWN       3u
+#define EVT_KEY_UP         4u
+#define EVT_AUTO_KEY       5u
+#define EVT_UPDATE_EVT     6u
+#define EVT_DISK_EVT       7u
+#define EVT_ACTIVATE_EVT   8u
+
+/* Window record offsets (simplified, headless).  A real WindowRecord is 156
+   bytes; we use a minimal subset sufficient for headless operation. */
+#define WIN_PTR            0u        /* next window pointer (4 bytes) */
+#define WIN_WINDOW         4u        /* window pointer (self, 4 bytes) */
+#define WIN_PORT           8u        /* grafPort (4 bytes) */
+#define WIN_REF_CON        12u       /* reference constant (4 bytes) */
+#define WIN_TITLE          16u       /* title string (Pascal, variable) */
+#define WIN_VISIBLE        32u       /* visVisible flag bit (2 bytes at offset) */
+#define WIN_HILITE         34u       /* highlight state (2 bytes) */
+#define WIN_RECT_TOP       36u       /* portRect top (2 bytes) */
+#define WIN_RECT_LEFT      38u       /* portRect left (2 bytes) */
+#define WIN_RECT_BOTTOM    40u       /* portRect bottom (2 bytes) */
+#define WIN_RECT_RIGHT     42u       /* portRect right (2 bytes) */
+#define WIN_SIZE           44u       /* minimal window record size */
+
+/* The front (active) window pointer, stored in low memory. */
+#define WM_FRONT_WINDOW    0x0198u   /* WMgrPort: pointer to front window */
+
+/* QuickDraw drawing operation record (headless log). */
+struct classic_qd_draw_op {
+	uint32_t type;   /* 0=DrawString, 1=DrawText, 2=DrawChar */
+	char   text[256];
+	uint32_t len;
+	uint32_t pc;     /* trap PC for tracing */
+};
+
+/* Maximum tracked windows and drawing operations. */
+#define CLASSIC_QD_MAX_WINDOWS 64
+#define CLASSIC_QD_MAX_DRAW_OPS 4096
+
+/* Initialize the QuickDraw/Window/Event subsystem.  Returns 0 on success. */
+int classic_qd_init(void);
+
+/* Shut down: free all window records and clear drawing log. */
+void classic_qd_shutdown(void);
+
+/* NewWindow (0xA93D): create a window record in guest memory.
+   Input:  A0 = storage (0 = allocate from heap), D0 = bounds rect pointer,
+           D1 = title pointer, D2 = visible flag, D3 = procID.
+   Output: A0 = window pointer or NIL, D0 = noErr. */
+int classic_qd_newwindow(uint32_t *a0_out, uint32_t *d0_out,
+	uint32_t storage, uint32_t bounds_ptr, uint32_t title_ptr,
+	uint32_t visible, uint32_t proc_id);
+
+/* ShowWindow (0xA950): make a window visible. */
+int classic_qd_showwindow(uint32_t window_ptr);
+
+/* HideWindow (0xA93B): hide a window. */
+int classic_qd_hidewindow(uint32_t window_ptr);
+
+/* SelectWindow (0xA93C): make a window the active/front window. */
+int classic_qd_selectwindow(uint32_t window_ptr);
+
+/* CloseWindow (0xA93E): dispose a window record. */
+int classic_qd_closewindow(uint32_t window_ptr);
+
+/* GetWTitle (0xA953): copy window title to guest buffer. */
+int classic_qd_getwtitle(uint32_t window_ptr, uint32_t title_buf, uint32_t *d0_out);
+
+/* SetWTitle (0xA951): set window title from guest buffer. */
+int classic_qd_setwtitle(uint32_t window_ptr, uint32_t title_ptr);
+
+/* GetNextEvent (0xA001): return next event from queue (or nullEvent). */
+int classic_qd_getnextevent(uint32_t event_ptr, uint32_t *d0_out);
+
+/* WaitNextEvent (0xA011): wait for event (returns nullEvent immediately). */
+int classic_qd_waitnextevent(uint32_t event_ptr, uint32_t *d0_out);
+
+/* EventAvail (0xA010): check for event without removing. */
+int classic_qd_eventavail(uint32_t event_ptr, uint32_t *d0_out);
+
+/* Post an event to the event queue (internal, used by tests and traps). */
+int classic_qd_post_event(uint16_t what, uint32_t message, uint32_t when,
+	uint32_t where, uint16_t modifiers);
+
+/* DrawString (0xA00F): draw a Pascal string at the current pen location. */
+int classic_qd_drawstring(uint32_t str_ptr, uint32_t pc);
+
+/* DrawText (0xA8DE): draw text with length. */
+int classic_qd_drawtext(uint32_t text_ptr, uint32_t length, uint32_t pc);
+
+/* DrawChar (0xA8DD): draw a single character. */
+int classic_qd_drawchar(uint16_t ch, uint32_t pc);
+
+/* Dump windows, events, and drawing log (for debugging/tracing). */
+void classic_qd_dump(FILE *out);
+
+/* Return the front window pointer (0 if none). */
+uint32_t classic_qd_front_window(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CLASSIC68K_CLASSIC_QD_H */

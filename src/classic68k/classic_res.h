@@ -13,6 +13,8 @@
  *
  * Implements GetResource, ReleaseResource, HomeResFile, CurResFile,
  * CountResources over the application's resource fork.
+ *
+ * All addresses are guest addresses.
  */
 
 #ifdef __cplusplus
@@ -20,8 +22,15 @@ extern "C" {
 #endif
 
 /* Initialize the resource manager with the resource fork data (guest
-   memory address and length). */
-void classic_res_init(uint32_t fork_at, uint32_t fork_len);
+   memory address and length).  `fork_buf` is the host pointer to the
+   resource fork data (for reading), `fork_len` is its length. */
+void classic_res_init(uint32_t fork_at, uint32_t fork_len, const uint8_t *fork_buf);
+
+/* Shut down the resource manager: reset static state and drop the host
+   pointer to the resource fork buffer.  Does not free `fork_buf` itself
+   (caller retains ownership).  Call before freeing a fork buffer that was
+   passed to classic_res_init, to avoid a dangling pointer. */
+void classic_res_shutdown(void);
 
 /* Resource Manager traps.  Each takes the 68k registers and updates them
    in place (result in D0, etc.).  Returns 0 on success. */

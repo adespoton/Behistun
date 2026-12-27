@@ -11,7 +11,31 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *classic68k_traps_tsv_path = "src/classic68k/traps.tsv";
+const char *classic68k_traps_tsv_path(void) {
+    static char path[2048];
+    static int initialized = 0;
+    if (!initialized) {
+        const char *file = __FILE__;
+        const char *last_slash = strrchr(file, '/');
+        if (last_slash) {
+            size_t dir_len = last_slash - file;
+            if (dir_len > 0 && dir_len < sizeof(path) - 20) {
+                memcpy(path, file, dir_len);
+                path[dir_len] = '/';
+                memcpy(path + dir_len + 1, "traps.tsv", 10);
+                path[dir_len + 11] = '\0';
+            } else {
+                memcpy(path, "src/classic68k/traps.tsv", 23);
+                path[23] = '\0';
+            }
+        } else {
+            memcpy(path, "src/classic68k/traps.tsv", 23);
+            path[23] = '\0';
+        }
+        initialized = 1;
+    }
+    return path;
+}
 
 static struct classic68k_trap_entry *g_entries = NULL;
 static size_t g_nentries = 0;
@@ -44,7 +68,7 @@ static enum classic68k_trap_status parse_status(const char *s) {
 
 static void load_registry(void) {
 	if (g_loaded) return;
-	FILE *f = fopen(classic68k_traps_tsv_path, "r");
+	FILE *f = fopen(classic68k_traps_tsv_path(), "r");
 	if (!f) {
 		/* Fall back to a minimal built-in registry so the subsystem still works
 		   without the TSV file at runtime. */

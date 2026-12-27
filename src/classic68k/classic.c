@@ -13,6 +13,7 @@
 #include "classic.h"
 #include "resource_fork.h"
 #include "trap_registry.h"
+#include "classic_pef.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,12 +97,69 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 		return CLASSIC_NOT_CLASSIC;
 	}
 
-	/* Check for cfrg: a PEF/CFM container means this is not a pure CODE app. */
+	/* Check for cfrg: a PEF/CFM container means this may be a CFM application. */
 	int has_cfrg = classic_resource_fork_has_cfrg(buf, len, err);
 	if (has_cfrg < 0) { free(buf); return CLASSIC_ERR_FAILURE; }
 	if (has_cfrg) {
-		free(buf);
-		return CLASSIC_NOT_CLASSIC;   /* CFM/PEF: handled by the CFM path */
+		/* CFM application: check if it also has CODE 0 (fat binary).
+		   If not, treat as pure CFM and load the PEF container from
+		   the data fork (the file itself). */
+		struct classic_resource res;
+		int found_code0 = classic_resource_fork_find(buf, len, CLASSIC_RES_CODE, 0, &res, err) == 0;
+
+		if (!found_code0) {
+			/* Pure CFM app: read the data fork (the file itself) to
+			   get the PEF container. */
+			int dfd = open(path, O_RDONLY);
+			if (dfd < 0) { free(buf); return CLASSIC_ERR_FAILURE; }
+			off_t dsize = lseek(dfd, 0, SEEK_END);
+			if (dsize < 0) { close(dfd); free(buf); return CLASSIC_ERR_FAILURE; }
+			uint8_t *dbuf = NULL;
+			size_t dlen = 0;
+			if (dsize > 0 && dsize < (1u << 24)) {
+				dlen = (size_t)dsize;
+				dbuf = malloc(dlen);
+				if (dbuf) {
+					lseek(dfd, 0, SEEK_SET);
+					ssize_t drd = read(dfd, dbuf, dlen);
+					if (drd < 0 || (size_t)drd != dlen) { free(dbuf); dbuf = NULL; dlen = 0; }
+				}
+			}
+			close(dfd);
+
+			if (!dbuf || dlen == 0) {
+				free(buf);
+				return CLASSIC_NOT_CLASSIC;   /* can't read data fork */
+			}
+
+			/* Parse cfrg to find the PEF offset within the data fork. */
+			struct classic_cfrg cfrg;
+			if (classic_cfrg_parse(buf, len, &cfrg) != 0) {
+				free(buf); free(dbuf);
+				return CLASSIC_NOT_CLASSIC;   /* malformed cfrg */
+			}
+
+			if (cfrg.data_offset >= dlen) {
+				free(buf); free(dbuf);
+				return CLASSIC_NOT_CLASSIC;   /* PEF offset out of range */
+			}
+
+			/* Transfer ownership of both buffers to *app. */
+			app->path = path;
+			app->is_cfm = 1;
+			app->pef_buf = dbuf;
+			app->pef_len = dlen;
+			app->pef_at = cfrg.data_offset;   /* hint: relocated at load time */
+			app->is_24bit = 0;                /* CFM/PEF uses 32-bit addressing */
+			app->fork_buf = buf;              /* keep resource fork for Resource Manager */
+			app->fork_at = 0x100u;            /* traditional resource map start */
+			app->fork_len = len;
+
+			/* buf owned by app->fork_buf; dbuf owned by app->pef_buf. */
+			return CLASSIC_IS_CFM;
+		}
+
+		/* CFM app with CODE 0: fall through to CODE path below. */
 	}
 
 	/* Find CODE 0. */
@@ -112,9 +170,7 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 	}
 
 	/* CODE 0's first longword (big-endian) is the jump table offset; the
-	   total length is the resource's declared length.  Our parser sets
-	   data_length to a sentinel when unknown; the jump table offset tells
-	   us where executable code starts. */
+	   total length is the resource's declared length. */
 	uint32_t jump_table_at = 0;
 	if (res.data_offset + 4 <= len) {
 		jump_table_at = ((uint32_t)buf[res.data_offset] << 24) |
@@ -130,13 +186,21 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 	app->a5_world_size = 0;   /* default: no SIZE resource yet */
 	app->stack_size = 0;
 	app->is_24bit = 1;        /* initial profile: 68000, 24-bit addressing */
+	app->fork_buf = buf;
+	app->fork_at = res.data_offset - 0x2000;   /* resource map start = CODE 0 addr - 0x2000 */
 
-	free(buf);
+	/* Note: buf is NOT freed here.  Ownership transfers to *app via
+	   app->fork_buf; the caller must call classic_free_app (which frees
+	   fork_buf and pef_buf) when done with the app. */
 	return 0;
 }
 
+/* Free resources held by *app, including the resource fork buffer
+   and PEF container buffer. */
 void classic_free_app(struct classic_app *app) {
 	if (!app) return;
+	free((void *)(uintptr_t)app->fork_buf);
+	free((void *)(uintptr_t)app->pef_buf);
 	app->path = NULL;
 	app->code0_at = 0;
 	app->code0_len = 0;
@@ -144,4 +208,12 @@ void classic_free_app(struct classic_app *app) {
 	app->a5_world_size = 0;
 	app->stack_size = 0;
 	app->is_24bit = 0;
+	app->fork_buf = NULL;
+	app->fork_at = 0;
+	app->fork_len = 0;
+	app->pef_buf = NULL;
+	app->pef_at = 0;
+	app->pef_len = 0;
+	app->pef_entry = 0;
+	app->is_cfm = 0;
 }

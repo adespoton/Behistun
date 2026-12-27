@@ -16,6 +16,8 @@
 #include "classic68k_bridge.h"
 #include "classic_mem.h"   /* classic_mem_init */
 #include "classic_res.h"   /* classic_res_init */
+#include "classic_qd.h"    /* classic_qd_shutdown */
+#include "classic_pef.h"   /* classic_pef_load */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +28,41 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 	if (!l || !app) return CLASSIC_ERR_FAILURE;
 	memset(l, 0, sizeof(*l));
 	l->app = *app;
+	l->app.fork_buf = app->fork_buf;
+
+	/* CFM/PEF application: load the PEF container into guest memory
+	   instead of CODE 0. */
+	if (app->is_cfm) {
+		uint32_t pef_load_addr = 0x00200000u;   /* default PEF load address */
+		if (!mem_mapped(pef_load_addr, app->pef_len)) {
+			if (mem_alloc(pef_load_addr, app->pef_len, MEM_FIXED) != pef_load_addr) {
+				fprintf(err, "LaunchCFMApp: %s: cannot map PEF load address\n",
+					app->path);
+				return CLASSIC_ERR_FAILURE;
+			}
+		}
+		if (classic_pef_load(app->pef_buf, app->pef_len,
+			pef_load_addr, &app->pef_entry) != 0) {
+			fprintf(err, "LaunchCFMApp: %s: cannot load PEF container\n",
+				app->path);
+			return CLASSIC_ERR_FAILURE;
+		}
+		app->pef_at = pef_load_addr;
+
+		/* Prepare the memory map over the PEF code section. */
+		if (classic_prepare_memory(app->pef_entry, app->pef_entry,
+			app->pef_len, app->a5_world_size, app->stack_size,
+			&l->mem) != 0) {
+			fprintf(err, "LaunchCFMApp: %s: cannot prepare memory map\n", app->path);
+			return CLASSIC_ERR_FAILURE;
+		}
+
+		/* Store PEF info for reference. */
+		l->code0_bytes = (const uint8_t *)(uintptr_t)(g_mem + app->pef_at);
+		l->code0_len = app->pef_len;
+
+		goto skip_code0;
+	}
 
 	/* Allocate guest memory for CODE 0. */
 	if (!mem_mapped(app->code0_at, app->code0_len)) {
@@ -49,6 +86,7 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 		return CLASSIC_ERR_FAILURE;
 	}
 
+skip_code0:
 	/* Initialize the Memory Manager over the application heap. */
 	if (classic_mem_init(l->mem.app_heap_start, l->mem.app_heap_limit) != 0) {
 		fprintf(err, "LaunchCFMApp: %s: cannot initialize Memory Manager\n", app->path);
@@ -71,13 +109,22 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 	/* Initialize low-memory globals. */
 	classic_lowmem_init(0, l->mem.a5, l->mem.app_heap_limit, l->mem.a5);
 
-	/* Create the 68k CPU (68000, 24-bit addressing). */
-	l->m68k = m68k_create(M68K_MODEL_68000, 0, M68K_ADDR_24);
+	/* Initialize the Resource Manager with the resource fork data. */
+	classic_res_init(l->app.fork_at, l->app.fork_len, l->app.fork_buf);
+
+	/* Create the 68k CPU. CFM/PEF apps use 32-bit addressing; CODE apps use 24-bit. */
+	l->m68k = m68k_create(M68K_MODEL_68000, 0,
+		app->is_cfm ? M68K_ADDR_32 : M68K_ADDR_24);
 	if (!l->m68k) {
 		fprintf(err, "LaunchCFMApp: %s: cannot create 68k CPU\n", app->path);
 		return CLASSIC_ERR_FAILURE;
 	}
-	m68k_set_pc(l->m68k, classic_initial_pc(&l->mem));
+	if (app->is_cfm) {
+		/* CFM/PEF: entry point is the PEF code section start. */
+		m68k_set_pc(l->m68k, app->pef_entry);
+	} else {
+		m68k_set_pc(l->m68k, classic_initial_pc(&l->mem));
+	}
 	m68k_set_sp(l->m68k, classic_initial_sp(&l->mem));
 	/* Set A5 (address register 5 is index 5). */
 	l->m68k->a[5] = classic_initial_a5(&l->mem);
@@ -144,6 +191,8 @@ void classic_launch_free(struct classic_launch *l) {
 	if (l->m68k) m68k_destroy(l->m68k);
 	l->m68k = NULL;
 	classic_free_app(&l->app);
+	classic_res_shutdown();   /* drop g_res_fork_buf (now freed by classic_free_app) */
+	classic_qd_shutdown();    /* reset QD/window/event state */
 	memset(&l->mem, 0, sizeof(l->mem));
 	memset(&l->dispatch, 0, sizeof(l->dispatch));
 }
