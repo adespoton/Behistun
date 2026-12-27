@@ -453,10 +453,52 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* Component Manager traps (DARLING: Darling's classic_components.cpp
+	   serves these via guest_call). */
+	switch (word) {
+	case 0xA880:   /* RegisterComponent: register component. */
+	case 0xA881:   /* UnregisterComponent: unregister component. */
+	case 0xA882:   /* CountComponents: count components. */
+	case 0xA883:   /* FindNextComponent: find next component. */
+	case 0xA884:   /* GetComponentInfo: get component info. */
+	case 0xA885:   /* OpenComponent: open component. */
+	case 0xA886:   /* CloseComponent: close component. */
+	case 0xA887:   /* GetComponentInstanceStorage: get component instance storage. */
+	case 0xA888:   /* SetComponentInstanceStorage: set component instance storage. */
+	case 0xA889:   /* GetComponentRefcon: get component refcon. */
+	case 0xA88A:   /* SetComponentRefcon: set component refcon. */
+	case 0xA88B:   /* RegisterComponentResource: register component resource. */
+	case 0xA88C:   /* CountComponentInstances: count component instances. */
+	case 0xA88D:   /* OpenDefaultComponent: open default component. */
+	case 0xA88E:   /* OpenAComponent: open a component. */
+	case 0xA88F:   /* OpenADefaultComponent: open a default component. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* Movie Toolbox traps (DARLING: Darling's QuickTime serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA890:   /* EnterMovies: initialize QuickTime. */
+	case 0xA891:   /* NewMovieController: create movie controller. */
+	case 0xA892:   /* DisposeMovieController: dispose movie controller. */
+	case 0xA893:   /* ExitMovies: terminate QuickTime. */
+	case 0xA894:   /* GetMoviesError: get QuickTime error. */
+	case 0xA895:   /* MoviesTask: process movies. */
+	case 0xA896:   /* PrerollMovie: preroll movie. */
+	case 0xA897:   /* LoadMovieIntoRam: load movie into RAM. */
+	case 0xA898:   /* SetMovieActive: set movie active. */
+	case 0xA899:   /* GetMovieActive: get movie active. */
+	case 0xA89A:   /* StartMovie: start movie. */
+	case 0xA89B:   /* StopMovie: stop movie. */
+	case 0xA89C:   /* GoToBeginningOfMovie: go to beginning of movie. */
+	case 0xA89D:   /* GoToEndOfMovie: go to end of movie. */
+	case 0xA89E:   /* GetMovieGWorld: get movie GWorld. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Sound Manager traps (DARLING: Darling's CarbonSound serves these
 	   via guest_call). */
 	switch (word) {
-	case 0xA400:   /* SysBeep: system beep. */
 	case 0xA401:   /* SndNewChannel: sound channel. */
 	case 0xA402:   /* SndDisposeChannel: dispose sound channel. */
 	case 0xA403:   /* SndDoCommand: sound command. */

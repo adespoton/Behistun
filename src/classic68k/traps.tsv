@@ -167,6 +167,25 @@
 0xA88D	OpenDefaultComponent	DARLING		open default component (Darling's classic_components.cpp)
 0xA88E	OpenAComponent	DARLING		open a component (Darling's classic_components.cpp)
 0xA88F	OpenADefaultComponent	DARLING		open a default component (Darling's classic_components.cpp)
+
+# Movie Toolbox (DARLING: Darling's QuickTime serves these via guest_call)
+# Trap words from Darling's trap-status.tsv; Darling serves them via guest_call.
+0xA890	EnterMovies	DARLING		initialize QuickTime (Darling's QuickTime)
+0xA891	NewMovieController	DARLING		create movie controller (Darling's QuickTime)
+0xA892	DisposeMovieController	DARLING		dispose movie controller (Darling's QuickTime)
+0xA893	ExitMovies	DARLING		terminate QuickTime (Darling's QuickTime)
+0xA894	GetMoviesError	DARLING		get QuickTime error (Darling's QuickTime)
+0xA895	MoviesTask	DARLING		process movies (Darling's QuickTime)
+0xA896	PrerollMovie	DARLING		preroll movie (Darling's QuickTime)
+0xA897	LoadMovieIntoRam	DARLING		load movie into RAM (Darling's QuickTime)
+0xA898	SetMovieActive	DARLING		set movie active (Darling's QuickTime)
+0xA899	GetMovieActive	DARLING		get movie active (Darling's QuickTime)
+0xA89A	StartMovie	DARLING		start movie (Darling's QuickTime)
+0xA89B	StopMovie	DARLING		stop movie (Darling's QuickTime)
+0xA89C	GoToBeginningOfMovie	DARLING		go to beginning of movie (Darling's QuickTime)
+0xA89D	GoToEndOfMovie	DARLING		go to end of movie (Darling's QuickTime)
+0xA89E	GetMovieGWorld	DARLING		get movie GWorld (Darling's QuickTime)
+
 0xA831	PenMode		DARLING		set pen mode (Darling's QD)
 
 # QuickDraw (DARLING continued: pen and drawing operations)
