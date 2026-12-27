@@ -74,7 +74,7 @@ static void load_registry(void) {
 		   without the TSV file at runtime. */
 		static const struct classic68k_trap_entry builtin[] = {
 			{ 0xA9F4, "ExitToShell", CLASSIC68K_TRAP_CLASSIC, "clean application exit" },
-			{ 0xA89F, "_Unimplemented", CLASSIC68K_TRAP_ABSENT, "default unimplemented trap" },
+			{ 0xA8BF, "_Unimplemented", CLASSIC68K_TRAP_ABSENT, "default unimplemented trap" },
 		};
 		g_entries = (struct classic68k_trap_entry *)builtin;
 		g_nentries = sizeof(builtin) / sizeof(builtin[0]);

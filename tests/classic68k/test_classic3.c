@@ -143,7 +143,7 @@ static int test_trap_registry(void) {
 	CHECK(e.status == CLASSIC68K_TRAP_CLASSIC, "ExitToShell is CLASSIC");
 
 	/* _Unimplemented = ABSENT */
-	CHECK(classic68k_trap_lookup(0xA89F, &e) == 0, "_Unimplemented in registry");
+	CHECK(classic68k_trap_lookup(0xA8BF, &e) == 0, "_Unimplemented in registry");
 	CHECK(e.status == CLASSIC68K_TRAP_ABSENT, "_Unimplemented is ABSENT");
 
 	/* InitGraf = CLASSIC */
