@@ -397,6 +397,44 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
+	/* File Manager traps (DARLING: forwarded to Darling's FileManagerHFS.cpp
+	   via guest_call; parameter block in A0, result in D0). */
+	switch (word) {
+	case 0xA200:   /* FSOpen: open file. */
+	case 0xA201:   /* FSRead: read from file. */
+	case 0xA202:   /* FSWrite: write to file. */
+	case 0xA203:   /* FSClose: close file. */
+	case 0xA204:   /* GetEOF: get end of file. */
+	case 0xA205:   /* SetEOF: set end of file. */
+	case 0xA206:   /* GetFPos: get file position. */
+	case 0xA207:   /* SetFPos: set file position. */
+	case 0xA208:   /* FlushVol: flush volume. */
+	case 0xA209:   /* GetVol: get volume info. */
+	case 0xA20A:   /* GetFileInfo: get file info. */
+	case 0xA20B:   /* SetFileInfo: set file info. */
+	case 0xA20C:   /* UnmountVol: unmount volume. */
+	case 0xA20D:   /* Allocate: allocate file space. */
+	case 0xA20E:   /* AllocContig: allocate contiguous space. */
+	case 0xA20F:   /* Create: create file. */
+	case 0xA210:   /* Delete: delete file. */
+	case 0xA211:   /* Rename: rename file. */
+	case 0xA212:   /* GetFileLock: get file lock. */
+	case 0xA213:   /* SetFileLock: set file lock. */
+	case 0xA214:   /* SetFPos: set file position. */
+	case 0xA215:   /* FlushFile: flush file. */
+	case 0xA216:   /* GetCatInfo: get catalog info. */
+	case 0xA217:   /* SetCatInfo: set catalog info. */
+	case 0xA218:   /* DirCreate: create directory. */
+	case 0xA219:   /* GetWDInfo: get working directory info. */
+	case 0xA21A:   /* SetWDInfo: set working directory info. */
+	case 0xA21B:   /* Eject: eject volume. */
+	case 0xA21C:   /* OffLine: take volume offline. */
+	case 0xA21D:   /* GetVInfo: get volume info. */
+	case 0xA21E:   /* SetVol: set volume. */
+	case 0xA21F:   /* GetVolInfo: get volume info. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */
