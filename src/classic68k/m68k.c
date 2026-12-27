@@ -8,7 +8,10 @@
  *
  * Instructions implemented:
  *   68000: NOP, MOVE (.B/.W/.L) Dn<->Dm, #imm->Dn, (An)->Dn, Dn->(An),
- *          ADD.L, SUB.L, CMP.L, AND.L, OR.L, LEA, PEA, LINK, UNLK,
+ *          MOVEA (.W/.L), MOVEQ, CLR (.B/.W/.L) Dn, NEG (.B/.W/.L) Dn,
+ *          NOT (.B/.W/.L) Dn, EXT (.W/.L), SWAP,
+ *          ADD.L, SUB.L, CMP (.B/.W/.L), EOR (.B/.W/.L), AND.L, OR.L,
+ *          LEA (.A), PEA (.A), BSR,
  *          BRA, Bcc, STOP, RTS, A-line trap, ILLEGAL
  *   68020: Scc, DBcc, MOVE (.B/.W/.L) with (An)+, -(An), (d,An) modes
  * Encodings are verified by tests/classic68k/test_po.c.
@@ -39,7 +42,8 @@
 #define EA_AIPI 3u   /* Address register indirect post-increment ((An)+) */
 #define EA_AIPD 4u   /* Address register indirect pre-decrement (-(An)) */
 #define EA_AID  5u   /* Address register indirect with displacement ((d,An)) */
-#define EA_PCI  7u   /* PC indirect with displacement ((d,PC)) */
+#define EA_PCI  7u   /* PC indirect with displacement (mode 7, reg 2) */
+#define EA_IMM  7u   /* Immediate (mode 7, reg 4) */
 
 #define SIZE_BITS(insn) (((insn) >> 6) & 3u)
 #define EA_MODE(insn)(((insn) >> 3) & 7u)
@@ -78,56 +82,111 @@ static int mem_write(uint32_t a, uint32_t sz, uint32_t val) {
     return 0;
 }
 
-/* Read a 16-bit value from memory. */
-static int mem_read16(uint32_t a, int16_t *val) {
+/* Read a 16-bit signed value from memory. */
+static int mem_read16s(uint32_t a, int16_t *val) {
     if (!mem_mapped(a, 2)) return -1;
     *val = (int16_t)ld16(a);
     return 0;
 }
 
 /* ------------------------------------------------------------------ */
-/* Effective address: compute address for read, update register for
-   pre/post-modify modes. Returns 0 on success, -1 on fault.
-   `reg_inout` is updated for modify modes; `addr_out` gets the EA address. */
-static int ea_addr_for_read(const m68k_regs_t *r, uint32_t insn,
-                            uint32_t size, uint32_t *addr_out,
-                            uint32_t *reg_out) {
+/* Read a 16-bit value at pc, advancing pc by 2. */
+static int read_next16(m68k_regs_t *r, uint32_t *pc, int16_t *val) {
+    if (!mem_mapped(*pc, 2)) return -1;
+    *val = (int16_t)ld16(*pc);
+    *pc += 2;
+    return 0;
+}
+/* Read a 32-bit value at pc, advancing pc by 4. */
+static int read_next32(m68k_regs_t *r, uint32_t *pc, uint32_t *val) {
+    if (!mem_mapped(*pc, 4)) return -1;
+    *val = ld32(*pc);
+    *pc += 4;
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Effective address evaluation for READ source operand.
+   Computes the effective address value and reads the data.
+   For modes that need following words (disp/imm/abs), `pc` is advanced.
+   Returns 0 on success, -1 on fault. */
+static int ea_read_src(const m68k_regs_t *r, uint32_t insn,
+                       uint32_t size, uint32_t *pc,
+                       uint32_t *val_out) {
     uint32_t mode = EA_MODE(insn);
     uint32_t reg = EA_REG(insn);
     uint32_t sz = size_bytes(size);
-    uint32_t a;
+    uint32_t a, val;
 
     switch (mode) {
     case EA_DN:
-        return -1; /* data register direct has no memory address */
+        val = r->d[reg];
+        break;
     case EA_AN:
-        return -1;
+        val = r->a[reg];
+        break;
     case EA_AI:
         a = wrap24(r, r->a[reg]);
-        *addr_out = a;
-        *reg_out = r->a[reg];
-        return 0;
+        if (mem_read(a, sz, &val) != 0) return -1;
+        break;
     case EA_AIPI:
         a = wrap24(r, r->a[reg]);
-        *addr_out = a;
-        *reg_out = wrap24(r, r->a[reg] + sz);
-        return 0;
+        if (mem_read(a, sz, &val) != 0) return -1;
+        break;   /* register update handled by caller */
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
-        *addr_out = a;
-        *reg_out = wrap24(r, r->a[reg] - sz);
-        return 0;
-    case EA_AID:
-        /* displacement follows opcode - caller handles */
-        return -2; /* needs displacement word */
+        if (mem_read(a, sz, &val) != 0) return -1;
+        break;
+    case EA_AID: {
+        int16_t disp;
+        if (read_next16(r, pc, &disp) != 0) return -1;
+        a = wrap24(r, r->a[reg] + (uint32_t)disp);
+        if (mem_read(a, sz, &val) != 0) return -1;
+        break;
+    }
+    case 7: /* mode 7: special cases */
+        switch (reg) {
+        case 0: /* Absolute short */
+            {
+                int16_t disp;
+                if (read_next16(r, pc, &disp) != 0) return -1;
+                a = (uint32_t)(uint16_t)disp;
+                if (mem_read(a, sz, &val) != 0) return -1;
+            }
+            break;
+        case 1: /* Absolute long */
+            if (read_next32(r, pc, &a) != 0) return -1;
+            if (mem_read(a, sz, &val) != 0) return -1;
+            break;
+        case 2: /* PC indirect with displacement */
+            {
+                int16_t disp;
+                if (read_next16(r, pc, &disp) != 0) return -1;
+                a = wrap24(r, *pc + (uint32_t)disp);
+                if (mem_read(a, sz, &val) != 0) return -1;
+            }
+            break;
+        case 4: /* Immediate */
+            if (mem_read(*pc, sz, &val) != 0) return -1;
+            *pc += sz;
+            break;
+        default:
+            return -1;
+        }
+        break;
     default:
         return -1;
     }
+    *val_out = val;
+    return 0;
 }
 
-/* Write value to EA. Returns 0 on success, -1 on fault. */
-static int ea_write(m68k_regs_t *r, uint32_t insn, uint32_t size,
-                    uint32_t val) {
+/* ------------------------------------------------------------------ */
+/* Effective address evaluation for WRITE destination operand.
+   For modify modes, updates r->a[reg].
+   Returns 0 on success, -1 on fault. */
+static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
+                        uint32_t size, uint32_t val) {
     uint32_t mode = EA_MODE(insn);
     uint32_t reg = EA_REG(insn);
     uint32_t sz = size_bytes(size);
@@ -154,16 +213,74 @@ static int ea_write(m68k_regs_t *r, uint32_t insn, uint32_t size,
         r->a[reg] = wrap24(r, r->a[reg] - sz);
         return mem_write(a, sz, val);
     case EA_AID:
-        return -1; /* not supported for write yet */
+        return -1;
+    case 7:
+        return -1; /* absolute/immediate not valid as write destination */
     default:
         return -1;
     }
 }
 
 /* ------------------------------------------------------------------ */
-/* Immediate data following the opcode word. */
+/* Effective address for address register destination (MOVEA/LEA/PEA).
+   Computes the effective address value without reading memory.
+   `pc` is advanced for modes that need following words.
+   Returns 0 on success, -1 on fault. */
+static int ea_addr(const m68k_regs_t *r, uint32_t insn,
+                   uint32_t size, uint32_t *pc,
+                   uint32_t *addr_out) {
+    uint32_t mode = EA_MODE(insn);
+    uint32_t reg = EA_REG(insn);
+    uint32_t sz = size_bytes(size);
+    uint32_t a;
 
-static int ea_imm(uint32_t pc, uint32_t size, uint32_t *val, uint32_t *next_pc) {
+    switch (mode) {
+    case EA_AN:
+        a = r->a[reg];
+        break;
+    case EA_AI:
+        a = wrap24(r, r->a[reg]);
+        break;
+    case EA_AID: {
+        int16_t disp;
+        if (read_next16(r, pc, &disp) != 0) return -1;
+        a = wrap24(r, r->a[reg] + (uint32_t)disp);
+        break;
+    }
+    case 7:
+        switch (reg) {
+        case 0: /* Absolute short */
+            {
+                int16_t disp;
+                if (read_next16(r, pc, &disp) != 0) return -1;
+                a = (uint32_t)(uint16_t)disp;
+            }
+            break;
+        case 1: /* Absolute long */
+            if (read_next32(r, pc, &a) != 0) return -1;
+            break;
+        case 2: /* PC indirect with displacement */
+            {
+                int16_t disp;
+                if (read_next16(r, pc, &disp) != 0) return -1;
+                a = wrap24(r, *pc + (uint32_t)disp);
+            }
+            break;
+        default:
+            return -1;
+        }
+        break;
+    default:
+        return -1;
+    }
+    *addr_out = wrap24(r, a);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Immediate data following the opcode word. `pc` is advanced. */
+static int ea_imm(m68k_regs_t *r, uint32_t pc, uint32_t size,
+                  uint32_t *val, uint32_t *next_pc) {
     uint32_t sz = size_bytes(size);
     if (!mem_mapped(pc, sz)) return -1;
     if (sz == 1) *val = ld8(pc);
@@ -226,27 +343,26 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         uint32_t src_reg = EA_REG(w);
         uint32_t dst_mode = (w >> 9) & 7u;
         uint32_t dst_reg = (w >> 6) & 7u;
+        uint32_t val;
+
         /* MOVE Dn, Dm: both data register direct */
         if (src_mode == EA_DN && dst_mode == EA_DN) {
             r->d[dst_reg] = r->d[src_reg];
             r->pc = npc;
             return 0;
         }
-        /* MOVE (An), Dn: source address register indirect */
-        if (src_mode == EA_AI && dst_mode == EA_DN) {
-            uint32_t sz = size_bytes(size);
-            uint32_t a = wrap24(r, r->a[src_reg]);
-            uint32_t val;
-            if (mem_read(a, sz, &val) != 0) return M68K_EVENT_FAULT;
+        /* MOVE <ea>, Dn: source EA -> data register */
+        if (dst_mode == EA_DN) {
+            if (ea_read_src(r, w, size, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
             r->d[dst_reg] = val;
             r->pc = npc;
             return 0;
         }
-        /* MOVE Dn, (An): dest address register indirect */
-        if (src_mode == EA_DN && dst_mode == EA_AI) {
-            uint32_t sz = size_bytes(size);
-            uint32_t a = wrap24(r, r->a[dst_reg]);
-            if (mem_write(a, sz, r->d[src_reg]) != 0) return M68K_EVENT_FAULT;
+        /* MOVE Dn, <ea>: data register -> destination EA */
+        if (src_mode == EA_DN) {
+            if (ea_write_dst(r, w, size, r->d[src_reg]) != 0)
+                return M68K_EVENT_FAULT;
             r->pc = npc;
             return 0;
         }
@@ -260,7 +376,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t reg = (w >> 8) & 7u;
             uint32_t val;
             /* MOVE.L #imm always uses 4 bytes regardless of size bits. */
-            if (ea_imm(npc, SIZE_L, &val, &npc) != 0) return M68K_EVENT_FAULT;
+            if (ea_imm(r, npc, SIZE_L, &val, &npc) != 0) return M68K_EVENT_FAULT;
             r->d[reg] = val;
             r->pc = npc;
             return 0;
@@ -269,18 +385,55 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
     }
 
     /* ------------------------------------------------------------------ */
-    /* Arithmetic/logic Dn, Dm (opcodes 0x8-0xF). */
-    case 0x8: {  /* OR.L Dn, Dm: 1000 src dst */
-        if ((w & 0xF100) == 0x8000) {
-            uint32_t src = (w >> 9) & 7u;
-            uint32_t dst = w & 7u;
-            r->d[dst] |= r->d[src];
+    /* MOVEA.<size> <ea>, An (opcode 0011). */
+    case 0x3: {
+        if ((w & 0xF000) == 0x3000) {
+            uint32_t an = (w >> 9) & 7u;
+            uint32_t addr;
+            if (ea_addr(r, w, size, &npc, &addr) != 0)
+                return M68K_EVENT_FAULT;
+            /* MOVEA.W sign-extends to 32 bits; MOVEA.L uses as-is. */
+            if (size == SIZE_W) {
+                int16_t v = (int16_t)(addr & 0xFFFFu);
+                r->a[an] = (uint32_t)v;
+            } else {
+                r->a[an] = wrap24(r, addr);
+            }
             r->pc = npc;
             return 0;
         }
         return M68K_EVENT_FAULT;
     }
-    case 0x9: {  /* SUB.L Dn, Dm: 1001 src dst */
+
+    /* ------------------------------------------------------------------ */
+    /* MOVEQ #<data>, Dn (opcode 0111). */
+    case 0x7: {
+        /* MOVEQ: 0100 reg 000 data - sign-extends 8-bit immediate to 32 bits */
+        uint32_t reg = (w >> 9) & 7u;
+        int8_t imm = (int8_t)(w & 0xFFu);
+        r->d[reg] = (uint32_t)imm;
+        r->pc = npc;
+        return 0;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Arithmetic/logic Dn, Dm (opcodes 0x8-0xF). */
+    case 0x8: {  /* OR.<size> Dn, Dm: 1000 size src dst */
+        if ((w & 0xF100) == 0x8000) {
+            uint32_t src = (w >> 9) & 7u;
+            uint32_t dst = w & 7u;
+            uint32_t sz = size_bytes(size);
+            uint32_t d = r->d[dst];
+            if (sz == 1) d = (uint8_t)d | (uint8_t)r->d[src];
+            else if (sz == 2) d = (uint16_t)d | (uint16_t)r->d[src];
+            else d |= r->d[src];
+            r->d[dst] = d;
+            r->pc = npc;
+            return 0;
+        }
+        return M68K_EVENT_FAULT;
+    }
+    case 0x9: {  /* SUB.<size> Dn, Dm: 1001 size src dst */
         if ((w & 0xF100) == 0x9000) {
             uint32_t src = (w >> 9) & 7u;
             uint32_t dst = w & 7u;
@@ -290,7 +443,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         }
         return M68K_EVENT_FAULT;
     }
-    case 0xB: {  /* CMP.L Dn, Dm: 1011 src dst */
+    case 0xB: {  /* CMP.<size> Dn, Dm: 1011 size src dst */
         if ((w & 0xF100) == 0xB000) {
             uint32_t src = (w >> 9) & 7u;
             uint32_t dst = w & 7u;
@@ -301,21 +454,41 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         }
         return M68K_EVENT_FAULT;
     }
-    case 0xC: {  /* AND.L Dn, Dm: 1100 src dst */
+    case 0xC: {  /* AND.<size> Dn, Dm: 1100 size src dst */
         if ((w & 0xF100) == 0xC000) {
             uint32_t src = (w >> 9) & 7u;
             uint32_t dst = w & 7u;
-            r->d[dst] &= r->d[src];
+            uint32_t sz = size_bytes(size);
+            uint32_t d = r->d[dst];
+            if (sz == 1) d = (uint8_t)d & (uint8_t)r->d[src];
+            else if (sz == 2) d = (uint16_t)d & (uint16_t)r->d[src];
+            else d &= r->d[src];
+            r->d[dst] = d;
             r->pc = npc;
             return 0;
         }
         return M68K_EVENT_FAULT;
     }
-    case 0xD: {  /* ADD.L Dn, Dm: 1101 src dst */
+    case 0xD: {  /* ADD.<size> Dn, Dm: 1101 size src dst */
         if ((w & 0xF100) == 0xD000) {
             uint32_t src = (w >> 9) & 7u;
             uint32_t dst = w & 7u;
             r->d[dst] += r->d[src];
+            r->pc = npc;
+            return 0;
+        }
+        return M68K_EVENT_FAULT;
+    }
+    case 0xF: {  /* EOR.<size> Dn, Dm: 1111 size src dst */
+        if ((w & 0xF100) == 0xF000) {
+            uint32_t src = (w >> 9) & 7u;
+            uint32_t dst = w & 7u;
+            uint32_t sz = size_bytes(size);
+            uint32_t d = r->d[dst];
+            if (sz == 1) d = (uint8_t)d ^ (uint8_t)r->d[src];
+            else if (sz == 2) d = (uint16_t)d ^ (uint16_t)r->d[src];
+            else d ^= r->d[src];
+            r->d[dst] = d;
             r->pc = npc;
             return 0;
         }
@@ -338,6 +511,62 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         if (w == 0x4E72) return M68K_EVENT_HALT;               /* STOP */
         if (w == 0x4AFC) return M68K_EVENT_FAULT;              /* ILLEGAL */
 
+        /* CLR.<size> Dn: 0100 0010 size 000 reg */
+        if ((w & 0xFF00) == 0x4200 && EA_MODE(w) == EA_DN) {
+            r->d[EA_REG(w)] = 0;
+            r->pc = npc;
+            return 0;
+        }
+
+        /* NEG.<size> Dn: 0100 0100 size 000 reg */
+        if ((w & 0xFF00) == 0x4400 && EA_MODE(w) == EA_DN) {
+            uint32_t reg = EA_REG(w);
+            uint32_t sz = size_bytes(size);
+            uint32_t val = r->d[reg];
+            if (sz == 1) r->d[reg] = (uint8_t)(-(int8_t)val);
+            else if (sz == 2) r->d[reg] = (uint16_t)(-(int16_t)val);
+            else r->d[reg] = -val;
+            r->pc = npc;
+            return 0;
+        }
+
+        /* NOT.<size> Dn: 0100 0110 size 000 reg */
+        if ((w & 0xFF00) == 0x4600 && EA_MODE(w) == EA_DN) {
+            uint32_t reg = EA_REG(w);
+            uint32_t sz = size_bytes(size);
+            uint32_t val = r->d[reg];
+            if (sz == 1) r->d[reg] = (uint8_t)~val;
+            else if (sz == 2) r->d[reg] = (uint16_t)~val;
+            else r->d[reg] = ~val;
+            r->pc = npc;
+            return 0;
+        }
+
+        /* LEA <ea>, An: 0100 1111 mode reg */
+        if ((w & 0xFF00) == 0x4100) {
+            uint32_t an = w & 7u;
+            uint32_t addr;
+            if (ea_addr(r, w, size, &npc, &addr) != 0)
+                return M68K_EVENT_FAULT;
+            r->a[an] = wrap24(r, addr);
+            r->pc = npc;
+            return 0;
+        }
+
+        /* PEA <ea>: 0100 1000 00 mode reg */
+        if ((w & 0xFF00) == 0x4800) {
+            uint32_t addr;
+            uint32_t sp;
+            if (ea_addr(r, w, size, &npc, &addr) != 0)
+                return M68K_EVENT_FAULT;
+            sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            sp -= 4;
+            if (mem_write(sp, 4, addr) != 0) return M68K_EVENT_FAULT;
+            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            r->pc = npc;
+            return 0;
+        }
+
         /* LINK An, #imm: 0100 1110 0100 1100 an (0x4E4C | an) */
         if ((w & 0xFFF8) == 0x4E4C) {
             uint32_t an = w & 7u;
@@ -345,12 +574,11 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             sp -= 4;
             if (mem_write(sp, 4, r->a[an]) != 0) return M68K_EVENT_FAULT;
             r->a[an] = sp;
-            /* Read 16-bit immediate displacement following the opcode. */
             int16_t disp;
-            if (mem_read16(npc, &disp) != 0) return M68K_EVENT_FAULT;
+            if (read_next16(r, &npc, &disp) != 0) return M68K_EVENT_FAULT;
             r->a[an] = wrap24(r, r->a[an] + (uint32_t)disp);
             if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-            r->pc = npc + 2;
+            r->pc = npc;
             return 0;
         }
 
@@ -367,6 +595,34 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
+        /* SWAP Dn: 0100 1000 0100 1000 reg (0x4848 | reg) */
+        if ((w & 0xFFF8) == 0x4848) {
+            uint32_t reg = w & 7u;
+            uint32_t v = r->d[reg];
+            r->d[reg] = ((v >> 16) & 0xFFFFu) | ((v & 0xFFFFu) << 16);
+            r->pc = npc;
+            return 0;
+        }
+
+        /* EXT.W Dn: 0100 1000 1000 1000 reg (0x4880 | reg) */
+        /* EXT.L Dn: 0100 1000 1000 1001 reg (0x4888 | reg) */
+        if ((w & 0xFFF8) == 0x4880 || (w & 0xFFF8) == 0x4888) {
+            uint32_t reg = w & 7u;
+            uint32_t is_long = ((w & 0x100) != 0);
+            uint32_t v = r->d[reg];
+            if (!is_long) {
+                /* EXT.W: sign-extend low 16 bits from bit 7 */
+                int16_t sv = (int8_t)(v & 0xFFu);
+                r->d[reg] = (v & 0xFFFF0000u) | (uint16_t)sv;
+            } else {
+                /* EXT.L: sign-extend low 32 bits from bit 15 */
+                int16_t sv = (int16_t)(v & 0xFFFFu);
+                r->d[reg] = (uint32_t)sv;
+            }
+            r->pc = npc;
+            return 0;
+        }
+
         return M68K_EVENT_FAULT;
     }
 
@@ -377,9 +633,8 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         int32_t disp;
         if ((w & 0x00FF) == 0) {
             int16_t dw;
-            if (mem_read16(npc, &dw) != 0) return M68K_EVENT_FAULT;
+            if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
             disp = dw;
-            npc += 2;
         } else {
             disp = (int8_t)(w & 0xFF);
         }
@@ -415,13 +670,13 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 }
                 if (r->d[reg] != 0xFFFFFFFFu && !cc_true(cc)) {
                     int16_t dw;
-                    if (mem_read16(npc + 2, &dw) != 0) return M68K_EVENT_FAULT;
+                    if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
                     uint32_t target = (uint32_t)((int32_t)(pc + 4) + dw);
                     if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
                     r->pc = target;
                     return 0;
                 }
-                r->pc = npc + 2;
+                r->pc = npc;
                 return 0;
             }
         }

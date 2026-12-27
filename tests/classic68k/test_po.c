@@ -7,6 +7,7 @@
  *   2. A synthetic 68000 routine that hits an A-line trap, which the bridge forwards to
  *      the same PPC function via guest_call(), with the result returned to D0.
  *   3. 24-bit address wrapping and low-memory/guest-address bounds assertions.
+ *   4. Expanded 68k instruction set (MOVEQ, CLR, NEG, NOT, ADD, STOP).
  *
  * No copyrighted application binaries or Apple system files are used: all code is
  * synthetic, hand-encoded in the test.
@@ -156,6 +157,49 @@ static int test_addressing(m68k_regs_t *m68k)
 }
 
 /* ------------------------------------------------------------------ */
+/* Test 4: Expanded 68k instruction set */
+
+static int test_instructions(void) {
+    printf("\n--- Test 4: Expanded 68k instruction set ---\n");
+
+    m68k_regs_t *m68k = m68k_create(M68K_MODEL_68000, 0x00000000u, M68K_ADDR_24);
+
+    uint32_t code_addr = 0x00300000u;
+    mem_alloc(code_addr, 0x1000u, MEM_FIXED);
+
+    /* MOVEQ #42, D0       (0x702A) */
+    st16(code_addr + 0, 0x702Au);
+    /* CLR.L D0            (0x4280) */
+    st16(code_addr + 2, 0x4280u);
+    /* NEG.L D0            (0x4480) */
+    st16(code_addr + 4, 0x4480u);
+    /* NOT.L D0            (0x4680) */
+    st16(code_addr + 6, 0x4680u);
+    /* ADD.L D0, D0        (0xD000) */
+    st16(code_addr + 8, 0xD000u);
+    /* STOP                (0x4E72) */
+    st16(code_addr + 10, 0x4E72u);
+
+    m68k_set_pc(m68k, code_addr);
+    m68k_set_sp(m68k, 0x00005000u);
+
+    uint32_t ev = m68k_run(m68k, 1000);
+    printf("  event kind=%u arg=%u pc=0x%08x D0=0x%08x\n",
+           M68K_EVENT_KIND(ev), M68K_EVENT_ARG(ev), m68k->pc, m68k->d[0]);
+
+    /* After MOVEQ #42, D0 = 42 = 0x2A */
+    /* After CLR.L D0, D0 = 0 */
+    /* After NEG.L D0, D0 = 0 */
+    /* After NOT.L D0, D0 = 0xFFFFFFFF */
+    /* After ADD.L D0, D0, D0 = 0xFFFFFFFF + 0xFFFFFFFF = 0xFFFFFFFE */
+    CHECK(m68k->d[0] == 0xFFFFFFFEu, "MOVEQ/CLR/NEG/NOT/ADD: D0 = 0xFFFFFFFE");
+    CHECK(ev == M68K_EVENT_HALT, "STOP: halt event");
+
+    m68k_destroy(m68k);
+    return g_failures == 0 ? 0 : -1;
+}
+
+/* ------------------------------------------------------------------ */
 
 int main(void)
 {
@@ -212,6 +256,9 @@ int main(void)
 
     /* Test 3: addressing/bounds. */
     if (test_addressing(m68k) != 0) g_failures++;
+
+    /* Test 4: expanded instruction set. */
+    if (test_instructions() != 0) g_failures++;
 
     m68k_destroy(m68k);
     free(c);
