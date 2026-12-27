@@ -453,6 +453,61 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* Sound Manager traps (DARLING: Darling's CarbonSound serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA400:   /* SysBeep: system beep. */
+	case 0xA401:   /* SndNewChannel: sound channel. */
+	case 0xA402:   /* SndDisposeChannel: dispose sound channel. */
+	case 0xA403:   /* SndDoCommand: sound command. */
+	case 0xA404:   /* SndDoImmediate: immediate sound command. */
+	case 0xA405:   /* SndChannelStatus: sound channel status. */
+	case 0xA406:   /* SndPlay: play sound. */
+	case 0xA407:   /* SndPlayDoubleBuffer: play double buffer. */
+	case 0xA408:   /* SndSoundManagerVersion: sound manager version. */
+	case 0xA409:   /* SndStartFilePlay: start file play. */
+	case 0xA40A:   /* SndPauseFilePlay: pause file play. */
+	case 0xA40B:   /* SndStopFilePlay: stop file play. */
+	case 0xA40C:   /* SndControl: sound control. */
+	case 0xA40D:   /* SndAddModifier: add sound modifier. */
+	case 0xA40E:   /* SndManagerStatus: sound manager status. */
+	case 0xA40F:   /* SndGetSysBeepState: get sys beep state. */
+	case 0xA410:   /* SndSetSysBeepState: set sys beep state. */
+	case 0xA411:   /* GetSysBeepVolume: get sys beep volume. */
+	case 0xA412:   /* SetSysBeepVolume: set sys beep volume. */
+	case 0xA413:   /* GetDefaultOutputVolume: get default output volume. */
+	case 0xA414:   /* SetDefaultOutputVolume: set default output volume. */
+	case 0xA415:   /* SndGetInfo: sound info. */
+	case 0xA416:   /* SndSetInfo: set sound info. */
+	case 0xA417:   /* GetSoundHeaderOffset: get sound header offset. */
+	case 0xA418:   /* SetSoundPreference: set sound preference. */
+	case 0xA419:   /* GetSoundPreference: get sound preference. */
+	case 0xA41A:   /* SetupSndHeader: setup sound header. */
+	case 0xA41B:   /* SetupAIFFHeader: setup AIFF header. */
+	case 0xA41C:   /* GetCompressionInfo: get compression info. */
+	case 0xA41D:   /* Comp3to1: compress 3 to 1. */
+	case 0xA41E:   /* Exp1to3: expand 1 to 3. */
+	case 0xA41F:   /* Comp6to1: compress 6 to 1. */
+	case 0xA420:   /* Exp1to6: expand 1 to 6. */
+	case 0xA421:   /* SPBVersion: sound input version. */
+	case 0xA422:   /* SPBOpenDevice: open sound input device. */
+	case 0xA423:   /* SPBCloseDevice: close sound input device. */
+	case 0xA424:   /* SPBRecord: record sound. */
+	case 0xA425:   /* SPBPauseRecording: pause recording. */
+	case 0xA426:   /* SPBResumeRecording: resume recording. */
+	case 0xA427:   /* SPBStopRecording: stop recording. */
+	case 0xA428:   /* SPBGetRecordingStatus: get recording status. */
+	case 0xA429:   /* SPBGetDeviceInfo: get device info. */
+	case 0xA42A:   /* SPBSetDeviceInfo: set device info. */
+	case 0xA42B:   /* SPBMillisecondsToBytes: milliseconds to bytes. */
+	case 0xA42C:   /* SPBBytesToMilliseconds: bytes to milliseconds. */
+	case 0xA42D:   /* SPBGetIndexedDevice: get indexed device. */
+	case 0xA42E:   /* SPBSignInDevice: sign in device. */
+	case 0xA42F:   /* SPBSignOutDevice: sign out device. */
+	case 0xA430:   /* SndRecord: record sound. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */
