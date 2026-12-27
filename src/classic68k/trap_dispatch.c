@@ -781,12 +781,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA85C:   /* EraseRgn: erase region. */
 	case 0xA85D:   /* InvertRgn: invert region. */
 	case 0xA85E:   /* FillRgn: fill region. */
-	case 0xA85F:   /* TextWidth: text width. */
 	case 0xA860:   /* MeasureText: measure text. */
 	case 0xA861:   /* StringWidth: string width. */
-	case 0xA862:   /* CharWidth: character width. */
-	case 0xA863:   /* DrawChar: draw character. */
-	case 0xA864:   /* DrawText: draw text. */
 	case 0xA865:   /* GetFontInfo: font info. */
 	case 0xA866:   /* ForeColor: set foreground color. */
 	case 0xA867:   /* BackColor: set background color. */

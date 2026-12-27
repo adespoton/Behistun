@@ -88,16 +88,18 @@
 0xA00A	MovePortTo	CLASSIC	moves port origin
 0xA00B	SetOrigin	CLASSIC	changes port origin
 0xA00F	DrawString	CLASSIC	draws a Pascal string (headless stub)
-0xA8DD	DrawChar	CLASSIC	draws a single character (headless stub)
-0xA8DE	DrawText	CLASSIC	draws text with length (headless stub)
-0xA8D9	CharWidth	CLASSIC	returns character width
-0xA8DA	TextWidth	CLASSIC	returns text width
 0xA8EF	TextFont	CLASSIC	sets text font
 0xA8F0	TextSize	CLASSIC	sets text size
 0xA8F1	TextFace	CLASSIC	sets text face
 0xA8F2	TextMode	CLASSIC	sets text mode
 0xA8E6	GetForeColor	CLASSIC	returns foreground color
 0xA8E7	GetBackColor	CLASSIC	returns background color
+# QuickDraw (DARLING continued: text drawing operations)
+0xA8D9	CharWidth	DARLING		character width (Darling's QD)
+0xA8DA	TextWidth	DARLING		text width (Darling's QD)
+0xA8DD	DrawChar	DARLING		draw character (Darling's QD)
+0xA8DE	DrawText	DARLING		draw text (Darling's QD)
+
 
 # QuickDraw (DARLING: Darling's QD serves these via guest_call)
 # Trap words from Darling's trap-status.tsv; Darling serves them via guest_call.
