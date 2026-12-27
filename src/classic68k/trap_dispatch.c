@@ -496,6 +496,61 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* Gestalt trap (DARLING: Darling's ClassicGestalt serves this
+	   via guest_call). */
+	switch (word) {
+	case 0xABAD:   /* Gestalt: get system gestalt info. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* SANE Pack4 trap (DARLING: engine-native in libdarling-m68k.so). */
+	switch (word) {
+	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* Palette Manager traps (DARLING: Darling's QDPalettes.cpp serves
+	   these via guest_call). */
+	switch (word) {
+	case 0xA8C0:   /* NewPalette: new palette. */
+	case 0xA8C1:   /* GetNewPalette: get new palette. */
+	case 0xA8C2:   /* CopyPalette: copy palette. */
+	case 0xA8C3:   /* ProtectEntry: protect entry. */
+	case 0xA8C4:   /* GetEntryColor: get entry color. */
+	case 0xA8C5:   /* SetEntryColor: set entry color. */
+	case 0xA8C6:   /* GetEntryUsage: get entry usage. */
+	case 0xA8C7:   /* SetEntryUsage: set entry usage. */
+	case 0xA8C8:   /* DisposePalette: dispose palette. */
+	case 0xA8C9:   /* InitPalettes: init palettes. */
+	case 0xA8CA:   /* NSetPalette: set palette. */
+	case 0xA8CB:   /* GetPalette: get palette. */
+	case 0xA8CC:   /* AnimateEntry: animate entry. */
+	case 0xA8CD:   /* AnimatePalette: animate palette. */
+	case 0xA8CE:   /* GetEntryColor: get entry color. */
+	case 0xA8CF:   /* SetEntryColor: set entry color. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* GWorld traps (DARLING: Darling's QDExtensions serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA8D0:   /* NewGWorld: new GWorld. */
+	case 0xA8D1:   /* DisposeGWorld: dispose GWorld. */
+	case 0xA8D2:   /* GetGWorld: get GWorld. */
+	case 0xA8D3:   /* SetGWorld: set GWorld. */
+	case 0xA8D4:   /* LockPixels: lock pixels. */
+	case 0xA8D5:   /* UnlockPixels: unlock pixels. */
+	case 0xA8D8:   /* GetPixelsState: get pixels state. */
+	case 0xA8DF:   /* SetPixelsState: set pixels state. */
+	case 0xA8E0:   /* AllowPurgePixels: allow purge pixels. */
+	case 0xA8E1:   /* NoPurgePixels: no purge pixels. */
+	case 0xA8E2:   /* GetPixBaseAddr: get pix base addr. */
+	case 0xA8EC:   /* GetGWorldDevice: get GWorld device. */
+	case 0xA8ED:   /* PixMap32Bit: pix map 32 bit. */
+	case 0xA8EE:   /* GetGWorldPixMap: get GWorld pix map. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
 	   via guest_call). */
 	switch (word) {
@@ -505,6 +560,77 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA87C:   /* SetPortBits: set port bits. */
 	case 0xA87D:   /* CalcMask: calculate mask. */
 	case 0xA87E:   /* SeedFill: seed fill. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA86C:   /* RGBForeColor: set RGB foreground color. */
+	case 0xA86D:   /* RGBBackColor: set RGB background color. */
+	case 0xA86E:   /* HiliteColor: set highlight color. */
+	case 0xA86F:   /* OpColor: set op color. */
+	case 0xA873:   /* GetCPixel: get color pixel. */
+	case 0xA874:   /* GetPixel: get pixel. */
+	case 0xA875:   /* SetCPixel: set color pixel. */
+	case 0xA876:   /* FillCRect: fill color rectangle. */
+	case 0xA877:   /* FillCRgn: fill color region. */
+	case 0xA878:   /* FillCPoly: fill color polygon. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA8C0:   /* NewPalette: new palette. */
+	case 0xA8C1:   /* GetNewPalette: get new palette. */
+	case 0xA8C2:   /* CopyPalette: copy palette. */
+	case 0xA8C3:   /* ProtectEntry: protect entry. */
+	case 0xA8C4:   /* GetEntryColor: get entry color. */
+	case 0xA8C5:   /* SetEntryColor: set entry color. */
+	case 0xA8C6:   /* GetEntryUsage: get entry usage. */
+	case 0xA8C7:   /* SetEntryUsage: set entry usage. */
+	case 0xA8C8:   /* DisposePalette: dispose palette. */
+	case 0xA8C9:   /* InitPalettes: init palettes. */
+	case 0xA8CA:   /* NSetPalette: set palette. */
+	case 0xA8CB:   /* GetPalette: get palette. */
+	case 0xA8CC:   /* AnimateEntry: animate entry. */
+	case 0xA8CD:   /* AnimatePalette: animate palette. */
+	case 0xA8CE:   /* GetEntryColor: get entry color. */
+	case 0xA8CF:   /* SetEntryColor: set entry color. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* GWorld traps (DARLING: Darling's QDExtensions serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA8D0:   /* NewGWorld: new GWorld. */
+	case 0xA8D1:   /* DisposeGWorld: dispose GWorld. */
+	case 0xA8D2:   /* GetGWorld: get GWorld. */
+	case 0xA8D3:   /* SetGWorld: set GWorld. */
+	case 0xA8D4:   /* LockPixels: lock pixels. */
+	case 0xA8D5:   /* UnlockPixels: unlock pixels. */
+	case 0xA8D8:   /* GetPixelsState: get pixels state. */
+	case 0xA8DF:   /* SetPixelsState: set pixels state. */
+	case 0xA8E0:   /* AllowPurgePixels: allow purge pixels. */
+	case 0xA8E1:   /* NoPurgePixels: no purge pixels. */
+	case 0xA8E2:   /* GetPixBaseAddr: get pix base addr. */
+	case 0xA8EC:   /* GetGWorldDevice: get GWorld device. */
+	case 0xA8ED:   /* PixMap32Bit: pix map 32 bit. */
+	case 0xA8EE:   /* GetGWorldPixMap: get GWorld pix map. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* Gestalt trap (DARLING: Darling's ClassicGestalt serves this
+	   via guest_call). */
+	switch (word) {
+	case 0xABAD:   /* Gestalt: get system gestalt info. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
+	/* SANE Pack4 trap (DARLING: engine-native in libdarling-m68k.so). */
+	switch (word) {
+	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic. */
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
