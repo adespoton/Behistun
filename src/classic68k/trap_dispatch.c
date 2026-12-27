@@ -387,6 +387,16 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
+	/* Notification Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA870:   /* NMInstall: install notification. */
+	case 0xA871:   /* NMRemove: remove notification. */
+	case 0xA872:   /* NMUp: notification up. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */

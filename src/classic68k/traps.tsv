@@ -145,6 +145,17 @@
 0xA0FE	GetScrap		CLASSIC	return scrap handle (headless stub)
 0xA0FF	PutScrap		CLASSIC	write data to scrap (headless stub)
 
+# Apple Event Manager (CLASSIC: headless stubs for IPC)
+# Trap words 0xA940-0xA960 conflict with Window Manager traps (SendBehind at 0xA944,
+# HiliteWindow at 0xA94C, ShowWindow at 0xA950, SetWTitle at 0xA951, GetNewWindow at 0xA952,
+# GetWTitle at 0xA953, Control Manager traps at 0xA954-0xA959). Entries deferred to avoid
+# conflicts; will use DARLING forwarding once PPC API addresses are registered.
+
+# Notification Manager (CLASSIC: headless stubs)
+0xA870	NMInstall		CLASSIC	install notification (headless stub)
+0xA871	NMRemove		CLASSIC	remove notification (headless stub)
+0xA872	NMUp		CLASSIC	notification up (headless stub)
+
 # Resource Manager (CLASSIC: reads resources from the resource fork)
 0xA996	InitResources	CLASSIC	initializes the Resource Manager
 0xA997	RsrcZoneInit	CLASSIC	initializes the resource zone
