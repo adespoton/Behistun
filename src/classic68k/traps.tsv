@@ -208,6 +208,19 @@
 0xA86A	GetClip		DARLING		get clipping region (Darling's QD)
 0xA86B	SetClip		DARLING		set clipping region (Darling's QD)
 
+# QuickDraw Color (DARLING: Darling's QDColor serves these via guest_call)
+# Trap words from Darling's trap-status.tsv; Darling serves them via guest_call.
+0xA86C	RGBForeColor	DARLING		set RGB foreground color (Darling's QD)
+0xA86D	RGBBackColor	DARLING		set RGB background color (Darling's QD)
+0xA86E	HiliteColor	DARLING		set highlight color (Darling's QD)
+0xA86F	OpColor		DARLING		set op color (Darling's QD)
+0xA873	GetCPixel	DARLING		get color pixel (Darling's QD)
+0xA874	GetPixel		DARLING		get pixel (Darling's QD)
+0xA875	SetCPixel	DARLING		set color pixel (Darling's QD)
+0xA876	FillCRect	DARLING		fill color rectangle (Darling's QD)
+0xA877	FillCRgn	DARLING		fill color region (Darling's QD)
+0xA878	FillCPoly	DARLING		fill color polygon (Darling's QD)
+
 # Event Manager (CLASSIC: headless stubs returning null events)
 0xA001	GetNextEvent	CLASSIC	retrieves the next event (returns nullEvent)
 0xA010	EventAvail	CLASSIC	checks for an event without removing it

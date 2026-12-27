@@ -657,6 +657,22 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA86C:   /* RGBForeColor: set RGB foreground color. */
+	case 0xA86D:   /* RGBBackColor: set RGB background color. */
+	case 0xA86E:   /* HiliteColor: set highlight color. */
+	case 0xA86F:   /* OpColor: set op color. */
+	case 0xA873:   /* GetCPixel: get color pixel. */
+	case 0xA874:   /* GetPixel: get pixel. */
+	case 0xA875:   /* SetCPixel: set color pixel. */
+	case 0xA876:   /* FillCRect: fill color rectangle. */
+	case 0xA877:   /* FillCRgn: fill color region. */
+	case 0xA878:   /* FillCPoly: fill color polygon. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */
