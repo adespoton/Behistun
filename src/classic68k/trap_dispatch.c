@@ -508,6 +508,46 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
+	/* Memory Manager traps (DARLING: Darling's MacMemory.cpp serves these
+	   via guest_call). */
+	switch (word) {
+	case 0xA07F:   /* NewPtrClear: allocates and clears a pointer. */
+	case 0xA9E4:   /* GetHandleSize: returns handle size. */
+	case 0xA9E5:   /* SetHandleSize: sets handle size. */
+	case 0xA9E6:   /* ReallocateHandle: reallocates a handle. */
+	case 0xA9E7:   /* EmptyHandle: empties a handle. */
+	case 0xA9E8:   /* BlockMoveData: moves block of data. */
+	case 0xA9E9:   /* HandToHand: copies one handle to another. */
+	case 0xA9EA:   /* PtrToHand: copies pointer to handle. */
+	case 0xA9EB:   /* PtrToXHand: copies pointer to handle. */
+	case 0xA9EC:   /* HandAndHand: appends one handle to another. */
+	case 0xA9ED:   /* PtrAndHand: appends pointer to handle. */
+	case 0xA9EE:   /* MaxBlock: largest free block. */
+	case 0xA9EF:   /* MaxBlockSys: largest free block in system heap. */
+	case 0xA220:   /* PurgeSpace: free space after purge. */
+	case 0xA221:   /* PurgeSpaceSys: free space in system heap. */
+	case 0xA222:   /* HandleZone: zone containing handle. */
+	case 0xA223:   /* PtrZone: zone containing pointer. */
+	case 0xA224:   /* SetPtrSize: sets pointer size. */
+	case 0xA225:   /* NewEmptyHandle: creates empty handle. */
+	case 0xA226:   /* NewEmptyHandleSys: creates empty handle in system heap. */
+	case 0xA227:   /* TempNewHandle: creates temporary handle. */
+	case 0xA228:   /* TempDisposeHandle: disposes temporary handle. */
+	case 0xA229:   /* TempHLock: locks temporary handle. */
+	case 0xA22A:   /* TempHUnlock: unlocks temporary handle. */
+	case 0xA22B:   /* TempFreeMem: free temp memory. */
+	case 0xA22C:   /* TempMaxMem: max temp memory. */
+	case 0xA22D:   /* TempTopMem: top temp memory. */
+	case 0xA22E:   /* StackSpace: SP minus ApplLimit. */
+	case 0xA22F:   /* HSetRBit: sets resource bit. */
+	case 0xA230:   /* HClrRBit: clears resource bit. */
+	case 0xA231:   /* RecoverHandle: recovers handle. */
+	case 0xA232:   /* RecoverHandleSys: recovers handle in system heap. */
+	case 0xA233:   /* MoveHHi: moves handle high. */
+	case 0xA234:   /* ReserveMemSys: reserves memory in system heap. */
+		return classic_forward_darling_trap(ctx, entry, result);
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */
