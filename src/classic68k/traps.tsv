@@ -172,7 +172,6 @@
 # Toolbox event and dialog stubs (headless)
 0xA8D6	SysEdit	TODO	edit command for dialogs and text
 0xA8D7	DialogSelect	TODO	handles dialog mouse/key events
-0xA9C4	ModalDialog	TODO	runs a modal dialog event loop
 0xA9D6	StopAlert	TODO	displays a stop alert
 0xA9D5	NoteAlert	TODO	displays a note alert
 0xA9D7	CautionAlert	TODO	displays a caution alert
