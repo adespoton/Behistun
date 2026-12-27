@@ -438,11 +438,37 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 int classic_forward_darling_trap(struct classic_dispatch_ctx *ctx,
 	const struct classic68k_trap_entry *entry,
 	enum classic_dispatch_result *result) {
-	(void)ctx; (void)entry; (void)result;
-	/* No DARLING traps are verified yet for the initial 68000 profile.
-	   If one is encountered, treat it as unimplemented (deterministic
-	   error rather than silently calling an unverified API). */
-	return classic_trap_unimplemented(ctx, entry->word, result);
+	(void)entry;
+	if (!ctx || !ctx->bridge || !ctx->cpu || !ctx->m68k) {
+		return classic_trap_unimplemented(ctx, entry->word, result);
+	}
+
+	/* Marshal 68k registers to PPC arguments:
+	   D0-D3 are args 1-4, A0-A3 are args 5-8 (classic Mac OS calling convention). */
+	classic68k_ppc_fn_t fns[1];
+	fns[0].name = entry->name;
+	fns[0].fn = entry->word & 0xFFFFu;   /* trap word as function address hint */
+	fns[0].nargs = 8;
+
+	classic68k_bridge_t tmp_bridge = *ctx->bridge;
+	tmp_bridge.fns = fns;
+	tmp_bridge.nfns = 1;
+
+	u32 args[8];
+	args[0] = ctx->m68k->d[0];
+	args[1] = ctx->m68k->d[1];
+	args[2] = ctx->m68k->d[2];
+	args[3] = ctx->m68k->d[3];
+	args[4] = ctx->m68k->a[0];
+	args[5] = ctx->m68k->a[1];
+	args[6] = ctx->m68k->a[2];
+	args[7] = ctx->m68k->a[3];
+
+	u32 retval = guest_call((cpu_t *)ctx->cpu, fns[0].fn, 8, args);
+
+	ctx->m68k->d[0] = retval;   /* PPC return value in D0 */
+	*result = CLASSIC_DISPATCH_OK;
+	return 0;
 }
 
 int classic_trap_unimplemented(struct classic_dispatch_ctx *ctx,

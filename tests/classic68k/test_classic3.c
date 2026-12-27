@@ -217,7 +217,7 @@ static int test_classic_run(void) {
 	app.fork_at = 0;
 
 	struct classic_launch l;
-	if (classic_launch_prepare(&l, &app, stderr) != 0) {
+	if (classic_launch_prepare(&l, &app, NULL, NULL, stderr) != 0) {
 		fprintf(stderr, "FAIL: classic_launch_prepare\n");
 		g_failures++;
 		return g_failures;
@@ -594,7 +594,7 @@ static int test_tracing(void) {
 	app.fork_at = 0;
 
 	struct classic_launch l;
-	if (classic_launch_prepare(&l, &app, stderr) != 0) {
+	if (classic_launch_prepare(&l, &app, NULL, NULL, stderr) != 0) {
 		fprintf(stderr, "FAIL: classic_launch_prepare\n");
 		g_failures++;
 		return g_failures;

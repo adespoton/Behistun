@@ -24,7 +24,7 @@
 #include <string.h>
 
 int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
-	FILE *err) {
+	classic68k_bridge_t *bridge, void *cpu, FILE *err) {
 	if (!l || !app) return CLASSIC_ERR_FAILURE;
 	memset(l, 0, sizeof(*l));
 	l->app = *app;
@@ -131,8 +131,8 @@ skip_code0:
 
 	/* Set up the trap dispatch context. */
 	l->dispatch.m68k = l->m68k;
-	l->dispatch.bridge = NULL;   /* no PPC bridge functions registered yet */
-	l->dispatch.cpu = NULL;      /* set by caller before classic_run */
+	l->dispatch.bridge = bridge;   /* PPC bridge for DARLING trap forwarding */
+	l->dispatch.cpu = cpu;         /* ppcx cpu_t for guest_call */
 	l->dispatch.lm_base = 0;
 	l->dispatch.launch = l;      /* back-pointer for LoadSeg */
 
