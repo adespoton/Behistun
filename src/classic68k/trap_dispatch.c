@@ -352,6 +352,41 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
+	/* Process Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA970:   /* LaunchApplication: launch application. */
+	case 0xA971:   /* GetProcessSerialNumber: get process serial number. */
+	case 0xA972:   /* GetProcessInformation: get process information. */
+	case 0xA973:   /* SetFrontProcess: set front process. */
+	case 0xA974:   /* WakeUpProcess: wake up process. */
+	case 0xA975:   /* SameProcess: compare processes. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Sound Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA800:   /* SoundLoad: load sound resource. */
+	case 0xA801:   /* SoundDone: sound done callback. */
+	case 0xA802:   /* StartSound: start sound. */
+	case 0xA803:   /* StopSound: stop sound. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Scrap Manager traps (CLASSIC: headless stubs). */
+	switch (word) {
+	case 0xA0FC:   /* ZeroScrap: initialize scrap. */
+	case 0xA0FD:   /* InfoScrap: return scrap info. */
+	case 0xA0FE:   /* GetScrap: return scrap handle. */
+	case 0xA0FF:   /* PutScrap: write data to scrap. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
 	switch (word) {
 	case 0xA996:   /* InitResources: no args. */

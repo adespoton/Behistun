@@ -125,6 +125,26 @@
 0xA9D0	StandardGetFile	CLASSIC	displays standard open dialog (headless stub)
 0xA9D1	StandardPutFile	CLASSIC	displays standard save dialog (headless stub)
 
+# Process Manager (CLASSIC: headless stubs)
+0xA970	LaunchApplication	CLASSIC	launch application (headless stub)
+0xA971	GetProcessSerialNumber	CLASSIC	get process serial number (headless stub)
+0xA972	GetProcessInformation	CLASSIC	get process information (headless stub)
+0xA973	SetFrontProcess	CLASSIC	set front process (headless stub)
+0xA974	WakeUpProcess	CLASSIC	wake up process (headless stub)
+0xA975	SameProcess	CLASSIC	compare processes (headless stub)
+
+# Sound Manager (CLASSIC: headless stubs)
+0xA800	SoundLoad		CLASSIC	load sound resource (headless stub)
+0xA801	SoundDone		CLASSIC	sound done callback (headless stub)
+0xA802	StartSound		CLASSIC	start sound (headless stub)
+0xA803	StopSound		CLASSIC	stop sound (headless stub)
+
+# Scrap Manager (CLASSIC: headless stubs)
+0xA0FC	ZeroScrap		CLASSIC	initialize scrap (headless stub)
+0xA0FD	InfoScrap		CLASSIC	return scrap info (headless stub)
+0xA0FE	GetScrap		CLASSIC	return scrap handle (headless stub)
+0xA0FF	PutScrap		CLASSIC	write data to scrap (headless stub)
+
 # Resource Manager (CLASSIC: reads resources from the resource fork)
 0xA996	InitResources	CLASSIC	initializes the Resource Manager
 0xA997	RsrcZoneInit	CLASSIC	initializes the resource zone
