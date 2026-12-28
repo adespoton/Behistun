@@ -462,6 +462,34 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         return 0;
     }
 
+    /* MOVEC: move to/from control register (68020+).
+       Encoding: 0000 0010 size r/mm reg cr
+       bit 11: r (0=Dn, 1=An)
+       bits 10-9: mm (00=to control reg, 01=from control reg)
+       bits 8-6: register number
+       bits 5-0: control register */
+    if ((w & 0xFFF0) == 0x0200) {
+        uint32_t r_bit = (w >> 11) & 1u;
+        uint32_t mm = (w >> 9) & 3u;
+        uint32_t reg = (w >> 6) & 7u;
+        uint32_t creg = w & 0x3Fu;
+        if (mm == 0u) {   /* move register -> control register */
+            uint32_t val = r_bit ? r->a[reg] : r->d[reg];
+            (void)val;
+            r->pc = npc;
+            return 0;
+        }
+        if (mm == 1u) {   /* move control register -> register */
+            uint32_t val = 0;
+            if (creg == 0x800u) val = 0;  /* VBR: no vectors installed */
+            if (r_bit) r->a[reg] = val; else r->d[reg] = val;
+            r->pc = npc;
+            return 0;
+        }
+        r->pc = npc;
+        return 0;
+    }
+
     /* ------------------------------------------------------------------ */
     /* MOVE.L <ea>,<ea> (opcode 0010).
        For MOVE.L Dn,<ea>: source register in bits 5-3, destination EA in bits 11-6.

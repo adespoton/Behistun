@@ -81,13 +81,6 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 		return CLASSIC_ERR_FAILURE;
 	}
 
-	/* Install CODE 0 into guest memory. */
-	if (classic_install_code0(&l->mem, (const uint8_t *)(uintptr_t)(g_mem + app->code0_at),
-		app->code0_len) != 0) {
-		fprintf(err, "LaunchCFMApp: %s: cannot install CODE 0\n", app->path);
-		return CLASSIC_ERR_FAILURE;
-	}
-
 skip_code0:
 	/* Initialize the Memory Manager over the application heap. */
 	if (classic_mem_init(l->mem.app_heap_start, l->mem.app_heap_limit) != 0) {
@@ -161,6 +154,7 @@ skip_code0:
 	fprintf(stderr, "classic68k: launched %s (A5=0x%08x, PC=0x%08x, SP=0x%08x, heap=0x%08x-0x%08x)\n",
 		app->path, l->m68k->a[5], l->m68k->pc, l->m68k->a[7],
 		l->mem.app_heap_start, l->mem.app_heap_limit);
+
 	return 0;
 }
 
