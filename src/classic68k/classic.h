@@ -47,6 +47,11 @@ struct classic_app {
 	uint32_t pef_len;        /* length of PEF container */
 	uint32_t pef_entry;      /* guest entry point (code section start) */
 	int is_cfm;              /* 1 if this is a CFM/PEF application */
+	/* CODE segment table: indexed by segment ID.  seg_bytes[i] is the
+	   host pointer to CODE segment i's data in the resource fork buffer;
+	   seg_len[i] is its length.  Both are valid for i < num_segments. */
+	const uint8_t *seg_bytes[32];  /* CODE segment data pointers (host) */
+	uint32_t seg_len[32];          /* CODE segment lengths (bytes) */
 };
 
 /* Trace mode: set by the CLASSIC68K_TRACE environment variable ("traps"). */

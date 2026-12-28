@@ -185,6 +185,14 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 	app->jump_table_at = (uint16_t)jump_table_at;
 	/* Count CODE segments for jump table size. */
 	app->num_segments = classic_resource_fork_count_type(buf, len, CLASSIC_RES_CODE, err);
+	/* Collect CODE segment data pointers for LoadSeg. */
+	for (uint16_t i = 0; i < app->num_segments && i < 32; i++) {
+		struct classic_resource res_i;
+		if (classic_resource_fork_find(buf, len, CLASSIC_RES_CODE, i, &res_i, err) == 0) {
+			app->seg_bytes[i] = buf + res_i.data_offset;
+			app->seg_len[i] = res_i.data_length;
+		}
+	}
 	app->a5_world_size = 0;   /* default: no SIZE resource yet */
 	app->stack_size = 0;
 	app->is_24bit = 1;        /* initial profile: 68000, 24-bit addressing */

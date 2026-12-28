@@ -1232,6 +1232,13 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
         if (r->addr_mode == M68K_ADDR_24) pc &= 0x00FFFFFFu;
         if (!mem_mapped(pc, 2)) return M68K_EVENT_FAULT;
         r->pc = pc;
+        uint16_t w = (uint16_t)ld16(pc);
+        static int trace_n = 0;
+        if (trace_n < 80) {
+            fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A2=0x%08x A5=0x%08x A6=0x%08x A7=0x%08x\n",
+                trace_n, pc, w, r->d[0], r->a[0], r->a[2], r->a[5], r->a[6], r->a[7]);
+            trace_n++;
+        }
         uint32_t ev = exec_insn(r, pc);
         r->ninsn++;
         if (ev != 0) return ev;

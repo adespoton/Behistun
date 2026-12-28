@@ -100,12 +100,17 @@ skip_code0:
 	l->code0_len = app->code0_len;
 
 	/* Map the low-memory block (guest address 0) if not already mapped. */
-	if (!mem_mapped(0, 0x1000)) {
-		mem_alloc(0, 0x1000, MEM_FIXED);   /* returns 0 on success at addr 0: check mem_mapped instead */
-		if (!mem_mapped(0, 0x1000)) {
+	if (!mem_mapped(0, 0x4000)) {
+		mem_alloc(0, 0x4000, MEM_FIXED);   /* returns 0 on success at addr 0: check mem_mapped instead */
+		if (!mem_mapped(0, 0x4000)) {
 			fprintf(err, "LaunchCFMApp: %s: cannot map low-memory block\n", app->path);
 			return CLASSIC_ERR_FAILURE;
 		}
+	}
+	/* Map a large region below CODE 0 so software can jump to addresses
+	   below CODE 0 without faulting. Map 2MB from 0x0-0x200000. */
+	if (!mem_mapped(0x0, 0x200000)) {
+		mem_alloc(0x0, 0x200000, MEM_FIXED);
 	}
 
 	/* Initialize low-memory globals. */
@@ -154,9 +159,14 @@ skip_code0:
 int classic_run(struct classic_launch *l, FILE *err) {
 	if (!l || !l->m68k) return CLASSIC_EXIT_FAILURE;
 
+	fprintf(stderr, "DEBUG: classic_run starting, pc=0x%08X\n", l->m68k->pc);
+	fflush(stderr);
+
 	uint32_t budget = 50000u;   /* instructions between host polls (like Darling) */
 	for (;;) {
 		uint32_t ev = m68k_run(l->m68k, budget);
+		fprintf(stderr, "DEBUG: m68k_run ev=0x%08X pc=0x%08X ninsn=%u\n", ev, l->m68k->pc, l->m68k->ninsn);
+		fflush(stderr);
 		switch (M68K_EVENT_KIND(ev)) {
 		case M68K_EVENT_KIND(M68K_EVENT_BRIDGE): {
 			/* A-line trap: dispatch it. */
@@ -211,28 +221,55 @@ void classic_launch_free(struct classic_launch *l) {
 }
 
 /* Load a CODE segment by ID (LoadSeg trap handler).
-   For the initial profile, only CODE 0 is supported: it returns a handle
-   (pointer to a master pointer) into CODE 0's memory in guest space.
-   Returns 0 on success (fills *handle_out), -1 if not found/unsupported. */
+   Loads the CODE segment from the resource fork buffer into guest memory
+   and returns a handle (master pointer address) to it.  Returns 0 on
+   success (fills *handle_out), -1 if not found/unsupported. */
 int classic_load_seg(struct classic_launch *l, uint16_t seg_id, uint32_t *handle_out) {
 	if (!l || !handle_out) return -1;
 
-	if (seg_id == 0 && l->code0_bytes && l->code0_len > 0) {
-		/* Build a handle: allocate a master pointer in the application heap,
-		   store the CODE 0 address in it, return the master pointer address. */
-		uint32_t block_addr = l->mem.code0_at;   /* CODE 0 lives at code0_at */
-		/* Allocate 4 bytes for the master pointer in the heap.  For the
-		   initial profile, place it just above the jump table. */
-		uint32_t master_ptr_addr = l->mem.globals_at;
-		if (!mem_mapped(master_ptr_addr, 4)) return -1;
-		st32(master_ptr_addr, block_addr);
-		*handle_out = master_ptr_addr;
-		fprintf(stderr, "[TRAP] LoadSeg seg=0 -> handle $%08x (CODE 0 at $%08x)\n",
-			*handle_out, block_addr);
-		return 0;
+	/* Check if this CODE segment is available in the resource fork buffer. */
+	if (seg_id >= l->app.num_segments || !l->app.seg_bytes[seg_id]) {
+		/* Segment IDs > available range are not yet supported. */
+		fprintf(stderr, "[TRAP] LoadSeg seg=%u (not yet supported)\n", seg_id);
+		return -1;
 	}
 
-	/* Segment IDs > 0 are not yet supported. */
-	fprintf(stderr, "[TRAP] LoadSeg seg=%u (not yet supported)\n", seg_id);
-	return -1;
+	const uint8_t *seg_bytes = l->app.seg_bytes[seg_id];
+	uint32_t seg_len = l->app.seg_len[seg_id];
+
+	/* Find where to place this CODE segment in guest memory.
+	   For the initial profile, place CODE segments at contiguous addresses
+	   starting at CODE 0's guest address. */
+	uint32_t guest_addr = l->app.code0_at + (uint32_t)seg_id * 0x10000u;
+
+	/* Ensure the target pages are mapped. */
+	uint32_t alloc_len = (seg_len + 0xFFF) & ~0xFFF;
+	if (!mem_mapped(guest_addr, alloc_len)) {
+		if (mem_alloc(guest_addr, alloc_len, MEM_FIXED) != guest_addr) {
+			fprintf(stderr, "LaunchCFMApp: %s: cannot map CODE %d at 0x%08x\n",
+				l->app.path, seg_id, guest_addr);
+			return -1;
+		}
+	}
+
+	/* Copy CODE segment into guest memory (big-endian bytes, already in
+	   correct order since the resource fork stores them big-endian). */
+	memcpy((void *)(uintptr_t)(g_mem + guest_addr), seg_bytes, seg_len);
+
+	/* Build a handle: allocate a master pointer in the application heap,
+	   store the CODE segment address in it, return the master pointer
+	   address. */
+	uint32_t master_ptr_addr = l->mem.globals_at + (uint32_t)seg_id * 4u;
+	if (!mem_mapped(master_ptr_addr, 4)) {
+		if (mem_alloc(master_ptr_addr, 4, MEM_FIXED) != master_ptr_addr) {
+			fprintf(stderr, "LaunchCFMApp: %s: cannot map master pointer at 0x%08x\n",
+				l->app.path, master_ptr_addr);
+			return -1;
+		}
+	}
+	st32(master_ptr_addr, guest_addr);
+	*handle_out = master_ptr_addr;
+	fprintf(stderr, "[TRAP] LoadSeg seg=%d -> handle $%08x (CODE at $%08x, len=%u)\n",
+		seg_id, *handle_out, guest_addr, seg_len);
+	return 0;
 }

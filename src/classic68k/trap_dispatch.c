@@ -720,42 +720,104 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* File Manager traps (DARLING: forwarded to Darling's FileManagerHFS.cpp
-	   via guest_call; parameter block in A0, result in D0). */
+	/* File Manager traps (CLASSIC: headless stubs for file access from disk). */
 	switch (word) {
-	case 0xA200:   /* FSOpen: open file. */
-	case 0xA201:   /* FSRead: read from file. */
+	case 0xA200:   /* FSOpen: open file, return file refnum in D0. */
+		r->d[0] = 1;   /* refnum 1 */
+		return 0;
+	case 0xA201:   /* FSRead: read from file, param block in A0. */
+		r->d[0] = 0;   /* noErr */
+		return 0;
 	case 0xA202:   /* FSWrite: write to file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA203:   /* FSClose: close file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA204:   /* GetEOF: get end of file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA205:   /* SetEOF: set end of file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA206:   /* GetFPos: get file position. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA207:   /* SetFPos: set file position. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA208:   /* FlushVol: flush volume. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA209:   /* GetVol: get volume info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20A:   /* GetFileInfo: get file info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20B:   /* SetFileInfo: set file info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20C:   /* UnmountVol: unmount volume. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20D:   /* Allocate: allocate file space. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20E:   /* AllocContig: allocate contiguous space. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA20F:   /* Create: create file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA210:   /* Delete: delete file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA211:   /* Rename: rename file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA212:   /* GetFileLock: get file lock. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA213:   /* SetFileLock: set file lock. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA214:   /* SetFPos: set file position. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA215:   /* FlushFile: flush file. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA216:   /* GetCatInfo: get catalog info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA217:   /* SetCatInfo: set catalog info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA218:   /* DirCreate: create directory. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA219:   /* GetWDInfo: get working directory info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21A:   /* SetWDInfo: set working directory info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21B:   /* Eject: eject volume. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21C:   /* OffLine: take volume offline. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21D:   /* GetVInfo: get volume info. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21E:   /* SetVol: set volume. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA21F:   /* GetVolInfo: get volume info. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
 	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
