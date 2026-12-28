@@ -61,6 +61,11 @@ static inline int classic_resource_fork_find_code0(const uint8_t *buf, size_t le
    app), 0 otherwise, -1 on error. */
 int classic_resource_fork_has_cfrg(const uint8_t *buf, size_t len, FILE *err);
 
+/* Count the number of resources of `type` in the resource fork.  Returns the
+   count, or -1 on malformed input. */
+int classic_resource_fork_count_type(const uint8_t *buf, size_t len, uint32_t type,
+	FILE *err);
+
 #ifdef __cplusplus
 }
 #endif

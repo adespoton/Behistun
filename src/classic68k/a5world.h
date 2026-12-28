@@ -38,10 +38,12 @@ struct classic_memory {
 };
 
 /* Prepare the application's memory map given CODE 0 at `code0_at` with
-   `jump_table_at` offset (from CODE 0's start) and `code_len` bytes.
-   Fills *mem with guest addresses. Returns 0 on success, -1 on error. */
+   `jump_table_at` offset (from CODE 0's start), `num_segments` CODE segments,
+   and `code_len` bytes.  Fills *mem with guest addresses. Returns 0 on
+   success, -1 on error. */
 int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
-	uint32_t code_len, uint32_t heap_size, uint32_t stack_size,
+	uint32_t code_len, uint16_t num_segments,
+	uint32_t heap_size, uint32_t stack_size,
 	struct classic_memory *mem);
 
 /* Install the jump table and CODE 0 into guest memory at the addresses

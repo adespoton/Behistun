@@ -111,17 +111,25 @@ static uint8_t classic_res_rd8(const uint8_t *buf, size_t len, uint32_t off) {
    creates a resource record.  Returns index or -1. */
 static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_off,
 	uint32_t type, int16_t id) {
-	/* Map header: data offset at +0, map self offset at +2,
-	   type list offset at +0x0C */
-	if (map_off + 0x10 > len) return -1;
+	/* Map header layout (Inside Macintosh: Resource Manager):
+	   +0x00: u32 data offset (offset from fork start to data area)
+	   +0x04: u32 map self offset
+	   +0x08: u32 next map
+	   +0x0C: u16 file reference number
+	   +0x0E: u16 map attributes
+	   +0x10: u16 type list offset (from map start)
+	   +0x12: u16 name list offset (from map start) */
+	if (map_off + 0x14 > len) return -1;
 	uint32_t data_off = classic_res_rd32(buf, len, map_off);
-	uint16_t type_list_off = (uint16_t)(classic_res_rd32(buf, len, map_off + 0x0C) & 0xFFFFu);
+	uint16_t type_list_off = classic_res_rd16(buf, len, map_off + 0x10);
 	if (type_list_off == 0) return -1;
 
-	size_t tp = map_off + type_list_off;
-	if (tp + 2 > len) return -1;
-	uint16_t ntypes = classic_res_rd16(buf, len, tp) + 1;
-	tp += 2;
+	/* Type list data starts at map_off + type_list_off (includes ntypes-1 count).
+	   ref_list_offset in type entries is relative to the start of type list data. */
+	size_t type_list_data = map_off + type_list_off;
+	if (type_list_data + 2 > len) return -1;
+	uint16_t ntypes = classic_res_rd16(buf, len, type_list_data) + 1;
+	size_t tp = type_list_data + 2;   /* skip ntypes-1 */
 
 	for (uint16_t t = 0; t < ntypes; t++) {
 		if (tp + 8 > len) return -1;
@@ -132,17 +140,19 @@ static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_of
 
 		if (ttype != type) continue;
 
-		size_t rp = map_off + ref_list_off;
+		/* ref_list_offset is relative to the start of type list data. */
+		size_t rp = type_list_data + ref_list_off;
 		for (uint16_t r = 0; r < nres; r++) {
 			if (rp + 12 > len) return -1;
 			int16_t rid = (int16_t)classic_res_rd16(buf, len, rp);
-			/* ref list entry: ID(2) name(2) attrs(2) data_offset(4) handle(4) */
-			uint32_t res_data_off = classic_res_rd32(buf, len, rp + 6);
+			/* ref list entry: ID(2) name(2) attrs(1) data_offset(3) handle(4) */
+			uint32_t res_data_off = ((uint32_t)classic_res_rd8(buf, len, rp + 5) << 16)
+			                      | ((uint32_t)classic_res_rd8(buf, len, rp + 6) << 8)
+			                      | (uint32_t)classic_res_rd8(buf, len, rp + 7);
 			if (rid == id) {
-				/* Found it.  The data offset is relative to the data area.
-				   The resource data starts at data_area + res_data_off,
-				   and is preceded by a 4-byte length. */
-				uint32_t abs_data_off = map_off + data_off + res_data_off;
+				/* The data offset is relative to the data area.
+				   Absolute offset = data_off (from fork start) + res_data_off. */
+				uint32_t abs_data_off = data_off + res_data_off;
 				if (abs_data_off + 4 > len) return -1;
 				uint32_t data_len = classic_res_rd32(buf, len, abs_data_off);
 				uint32_t data_start = abs_data_off + 4;
@@ -172,7 +182,7 @@ static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_of
 				g_resources[ri].data_len = data_len;
 				g_resources[ri].loaded = 1;
 				g_resources[ri].released = 0;
-				g_resources[ri].attributes = classic_res_rd16(buf, len, rp + 4);
+				g_resources[ri].attributes = classic_res_rd8(buf, len, rp + 4);
 
 				return ri;
 			}

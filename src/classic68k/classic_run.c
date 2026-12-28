@@ -51,7 +51,8 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 
 		/* Prepare the memory map over the PEF code section. */
 		if (classic_prepare_memory(app->pef_entry, app->pef_entry,
-			app->pef_len, app->a5_world_size, app->stack_size,
+			app->pef_len, 0,
+			app->a5_world_size, app->stack_size,
 			&l->mem) != 0) {
 			fprintf(err, "LaunchCFMApp: %s: cannot prepare memory map\n", app->path);
 			return CLASSIC_ERR_FAILURE;
@@ -73,7 +74,8 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 
 	/* Prepare the memory map (A5 world, stack, heap, jump table). */
 	if (classic_prepare_memory(app->code0_at, app->jump_table_at,
-		app->code0_len, app->a5_world_size, app->stack_size,
+		app->code0_len, app->num_segments,
+		app->a5_world_size, app->stack_size,
 		&l->mem) != 0) {
 		fprintf(err, "LaunchCFMApp: %s: cannot prepare memory map\n", app->path);
 		return CLASSIC_ERR_FAILURE;

@@ -31,7 +31,8 @@
 #define CLASSIC_ZONE_HEADROOM (1024u * 1024u)
 
 int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
-	uint32_t code_len, uint32_t heap_size, uint32_t stack_size,
+	uint32_t code_len, uint16_t num_segments,
+	uint32_t heap_size, uint32_t stack_size,
 	struct classic_memory *mem) {
 	if (!mem || code_len < CLASSIC_MIN_JUMP_TABLE) return -1;
 
@@ -39,9 +40,15 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 	if (stack_size == 0) stack_size = CLASSIC_DEFAULT_STACK;
 
 	/* The jump table lives at the start of CODE 0.  Its length is derived
-	   from the first longword of CODE 0 (jump table offset) or defaults to
-	   one entry.  For now: one entry per segment; we only know segment 0. */
+	   from the jump table offset stored in CODE 0's first longword
+	   (passed in as jump_table_at, which is the offset value, not a guest
+	   address), plus one entry per CODE segment.  If jump_table_at looks
+	   like a guest address (>= code0_at, e.g. from synthetic tests), fall
+	   back to the default minimum. */
 	uint32_t jump_table_len = CLASSIC_MIN_JUMP_TABLE;
+	if (jump_table_at > 0 && jump_table_at < code0_at) {
+		jump_table_len = jump_table_at + (uint32_t)num_segments * CLASSIC_JUMP_ENTRY;
+	}
 
 	/* A5 = end of jump table = start of globals.  Negative offsets from A5
 	   index the jump table; positive offsets index application globals. */
