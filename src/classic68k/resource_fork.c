@@ -113,11 +113,14 @@ int classic_resource_fork_count_type(const uint8_t *buf, size_t len, uint32_t ty
 	size_t p = type_list_data + 2;
 	int count = 0;
 	for (uint16_t t = 0; t < ntypes; t++) {
-		if (p + 8 > len) return -1;
+		if (p + 8 > len) break;   /* ran past end of type list */
 		uint32_t ttype = rd32(buf, len, p);
 		uint16_t nres = rd16(buf, len, p + 4) + 1;
 		p += 8;
+		/* Sanity: skip garbage entries with absurd counts. */
+		if (nres > 10000) continue;
 		if (ttype == type) count += nres;
+		if (count > 1024) break;   /* cap at reasonable maximum */
 	}
 	return count;
 }

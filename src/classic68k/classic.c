@@ -185,9 +185,6 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 	app->jump_table_at = (uint16_t)jump_table_at;
 	/* Count CODE segments for jump table size. */
 	app->num_segments = classic_resource_fork_count_type(buf, len, CLASSIC_RES_CODE, err);
-	fprintf(stderr, "DEBUG: num_segments=%u (from count_type)\n", app->num_segments);
-	app->num_segments = 1;   /* TEMP: force 1 segment for testing */
-	fprintf(stderr, "DEBUG: num_segments overridden to 1\n");
 	app->a5_world_size = 0;   /* default: no SIZE resource yet */
 	app->stack_size = 0;
 	app->is_24bit = 1;        /* initial profile: 68000, 24-bit addressing */

@@ -42,12 +42,14 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 	/* The jump table lives at the start of CODE 0.  Its length is derived
 	   from the jump table offset stored in CODE 0's first longword
 	   (passed in as jump_table_at, which is the offset value, not a guest
-	   address), plus one entry per CODE segment.  If jump_table_at looks
-	   like a guest address (>= code0_at, e.g. from synthetic tests), fall
-	   back to the default minimum. */
+	   address).  The jump table offset already accounts for all CODE
+	   segments - it is the offset from CODE 0 start to the first
+	   executable instruction.  If jump_table_at looks like a guest address
+	   (>= code0_at, e.g. from synthetic tests), fall back to the default
+	   minimum. */
 	uint32_t jump_table_len = CLASSIC_MIN_JUMP_TABLE;
 	if (jump_table_at > 0 && jump_table_at < code0_at) {
-		jump_table_len = jump_table_at + (uint32_t)num_segments * CLASSIC_JUMP_ENTRY;
+		jump_table_len = jump_table_at;
 	}
 
 	/* A5 = end of jump table = start of globals.  Negative offsets from A5
@@ -78,9 +80,6 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 	mem->jump_table_len = jump_table_len;
 	mem->globals_at = a5;
 	mem->code0_entry = code0_entry;
-
-	fprintf(stderr, "DEBUG classic_prepare_memory: code0_at=0x%08x code0_len=0x%x num_segments=%u jt_len=0x%x heap_start=0x%08x heap_limit=0x%08x stack_top=0x%08x a5=0x%08x\n",
-		code0_at, code_len, num_segments, jump_table_len, heap_start, heap_limit, stack_top, a5);
 
 	/* Sanity: all addresses must be below 16 MiB for 24-bit addressing. */
 	if (heap_limit > 0x01000000u || stack_top > 0x01000000u) return -1;
