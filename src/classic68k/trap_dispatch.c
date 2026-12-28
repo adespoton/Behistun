@@ -222,6 +222,319 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8E7:   /* GetBackColor: D0 = color. */
 		r->d[0] = 0xFFFF;   /* white */
 		return 0;
+	case 0xA804:   /* Random: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA805:   /* AddPt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA806:   /* SubPt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA807:   /* DeltaPoint: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA808:   /* SetPt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA809:   /* EqualPt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80A:   /* SetRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80B:   /* OffsetRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80C:   /* InsetRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80D:   /* SectRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80E:   /* UnionRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA80F:   /* EqualRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA810:   /* EmptyRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA811:   /* PtInRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA812:   /* NewRgn: headless stub. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA813:   /* OpenRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA814:   /* CloseRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA815:   /* DisposeRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA816:   /* CopyRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA817:   /* SetEmptyRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA818:   /* SetRectRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA819:   /* RectRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81A:   /* OffsetRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81B:   /* InsetRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81C:   /* SectRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81D:   /* UnionRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81E:   /* DiffRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA81F:   /* XorRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA820:   /* PtInRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA821:   /* RectInRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA822:   /* EqualRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA823:   /* EmptyRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA824:   /* OpenPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA825:   /* ClosePoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA826:   /* KillPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA827:   /* OffsetPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA828:   /* MapPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA829:   /* MapPt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA82A:   /* MapRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA82B:   /* ScalePt: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA82C:   /* Pt2Rect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA82D:   /* PtToAngle: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA82E:   /* LocalToGlobal: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA830:   /* GlobalToLocal: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA831:   /* PenMode: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA832:   /* PenPat: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA833:   /* PenSize: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA834:   /* PenNormal: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA835:   /* HidePen: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA836:   /* ShowPen: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA837:   /* GetPen: headless stub. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA838:   /* GetPenState: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA839:   /* SetPenState: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83A:   /* MoveTo: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83B:   /* Move: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83C:   /* LineTo: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83D:   /* Line: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83E:   /* ClipRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA83F:   /* GetClip: headless stub. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA840:   /* SetClip: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA841:   /* FrameRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA842:   /* PaintRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA843:   /* EraseRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA844:   /* InvertRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA845:   /* FillRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA846:   /* FrameOval: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA847:   /* PaintOval: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA848:   /* EraseOval: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA849:   /* InvertOval: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84A:   /* FillOval: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84B:   /* FrameRoundRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84C:   /* PaintRoundRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84D:   /* EraseRoundRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84E:   /* InvertRoundRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA84F:   /* FillRoundRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA850:   /* FrameArc: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA851:   /* PaintArc: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA852:   /* EraseArc: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA853:   /* InvertArc: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA854:   /* FillArc: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA855:   /* FramePoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA856:   /* PaintPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA857:   /* ErasePoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA858:   /* InvertPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA859:   /* FillPoly: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85A:   /* FrameRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85B:   /* PaintRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85C:   /* EraseRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85D:   /* InvertRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85E:   /* FillRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA85F:   /* TextWidth: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA860:   /* MeasureText: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA861:   /* StringWidth: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA862:   /* CharWidth: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA863:   /* DrawChar: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA864:   /* DrawText: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA865:   /* GetFontInfo: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA866:   /* ForeColor: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA867:   /* BackColor: headless stub. */
+		r->d[0] = 0xFFFF;
+		return 0;
+	case 0xA868:   /* BackPat: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA869:   /* ClipRect: headless stub. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA86A:   /* GetClip: headless stub. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA86B:   /* SetClip: headless stub. */
+		r->d[0] = 0;
+		return 0;
 	}
 
 	/* Event Manager traps (CLASSIC: event queue with nullEvent fallback). */
@@ -699,109 +1012,10 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
-	/* QuickDraw traps (DARLING: Darling's QD serves these via guest_call). */
+	/* QuickDraw traps (DARLING: Darling's QD serves these via guest_call).
+	   All QuickDraw traps are now CLASSIC headless stubs; no DARLING
+	   forwarding needed. */
 	switch (word) {
-	case 0xA804:   /* Random: random number. */
-	case 0xA805:   /* AddPt: add point. */
-	case 0xA806:   /* SubPt: subtract point. */
-	case 0xA807:   /* DeltaPoint: point difference. */
-	case 0xA808:   /* SetPt: set point. */
-	case 0xA809:   /* EqualPt: compare points. */
-	case 0xA80A:   /* SetRect: set rectangle. */
-	case 0xA80B:   /* OffsetRect: offset rectangle. */
-	case 0xA80C:   /* InsetRect: inset rectangle. */
-	case 0xA80D:   /* SectRect: intersect rectangles. */
-	case 0xA80E:   /* UnionRect: union rectangles. */
-	case 0xA80F:   /* EqualRect: compare rectangles. */
-	case 0xA810:   /* EmptyRect: test empty rectangle. */
-	case 0xA811:   /* PtInRect: point in rectangle. */
-	case 0xA812:   /* NewRgn: create region. */
-	case 0xA813:   /* OpenRgn: open region. */
-	case 0xA814:   /* CloseRgn: close region. */
-	case 0xA815:   /* DisposeRgn: dispose region. */
-	case 0xA816:   /* CopyRgn: copy region. */
-	case 0xA817:   /* SetEmptyRgn: set empty region. */
-	case 0xA818:   /* SetRectRgn: set region from rectangle. */
-	case 0xA819:   /* RectRgn: rectangle region. */
-	case 0xA81A:   /* OffsetRgn: offset region. */
-	case 0xA81B:   /* InsetRgn: inset region. */
-	case 0xA81C:   /* SectRgn: intersect regions. */
-	case 0xA81D:   /* UnionRgn: union regions. */
-	case 0xA81E:   /* DiffRgn: difference regions. */
-	case 0xA81F:   /* XorRgn: xor regions. */
-	case 0xA820:   /* PtInRgn: point in region. */
-	case 0xA821:   /* RectInRgn: rectangle in region. */
-	case 0xA822:   /* EqualRgn: compare regions. */
-	case 0xA823:   /* EmptyRgn: test empty region. */
-	case 0xA824:   /* OpenPoly: open polygon. */
-	case 0xA825:   /* ClosePoly: close polygon. */
-	case 0xA826:   /* KillPoly: dispose polygon. */
-	case 0xA827:   /* OffsetPoly: offset polygon. */
-	case 0xA828:   /* MapPoly: map polygon. */
-	case 0xA829:   /* MapPt: map point. */
-	case 0xA82A:   /* MapRect: map rectangle. */
-	case 0xA82B:   /* MapRgn: map region. */
-	case 0xA82C:   /* ScalePt: scale point. */
-	case 0xA82D:   /* Pt2Rect: point to rectangle. */
-	case 0xA82E:   /* PtToAngle: point to angle. */
-	case 0xA82F:   /* LocalToGlobal: local to global. */
-	case 0xA830:   /* GlobalToLocal: global to local. */
-	case 0xA831:   /* PenMode: set pen mode. */
-	case 0xA832:   /* PenPat: set pen pattern. */
-	case 0xA833:   /* PenSize: set pen size. */
-	case 0xA834:   /* PenNormal: reset pen state. */
-	case 0xA835:   /* HidePen: hide pen. */
-	case 0xA836:   /* ShowPen: show pen. */
-	case 0xA837:   /* GetPen: get pen location. */
-	case 0xA838:   /* GetPenState: get pen state. */
-	case 0xA839:   /* SetPenState: set pen state. */
-	case 0xA83A:   /* MoveTo: move pen. */
-	case 0xA83B:   /* Move: move pen relative. */
-	case 0xA83C:   /* LineTo: draw line to point. */
-	case 0xA83D:   /* Line: draw line relative. */
-	case 0xA83E:   /* ClipRect: set clipping rectangle. */
-	case 0xA83F:   /* GetClip: get clipping region. */
-	case 0xA840:   /* SetClip: set clipping region. */
-	case 0xA841:   /* FrameRect: frame rectangle. */
-	case 0xA842:   /* PaintRect: paint rectangle. */
-	case 0xA843:   /* EraseRect: erase rectangle. */
-	case 0xA844:   /* InvertRect: invert rectangle. */
-	case 0xA845:   /* FillRect: fill rectangle. */
-	case 0xA846:   /* FrameOval: frame oval. */
-	case 0xA847:   /* PaintOval: paint oval. */
-	case 0xA848:   /* EraseOval: erase oval. */
-	case 0xA849:   /* InvertOval: invert oval. */
-	case 0xA84A:   /* FillOval: fill oval. */
-	case 0xA84B:   /* FrameRoundRect: frame round rect. */
-	case 0xA84C:   /* PaintRoundRect: paint round rect. */
-	case 0xA84D:   /* EraseRoundRect: erase round rect. */
-	case 0xA84E:   /* InvertRoundRect: invert round rect. */
-	case 0xA84F:   /* FillRoundRect: fill round rect. */
-	case 0xA850:   /* FrameArc: frame arc. */
-	case 0xA851:   /* PaintArc: paint arc. */
-	case 0xA852:   /* EraseArc: erase arc. */
-	case 0xA853:   /* InvertArc: invert arc. */
-	case 0xA854:   /* FillArc: fill arc. */
-	case 0xA855:   /* FramePoly: frame polygon. */
-	case 0xA856:   /* PaintPoly: paint polygon. */
-	case 0xA857:   /* ErasePoly: erase polygon. */
-	case 0xA858:   /* InvertPoly: invert polygon. */
-	case 0xA859:   /* FillPoly: fill polygon. */
-	case 0xA85A:   /* FrameRgn: frame region. */
-	case 0xA85B:   /* PaintRgn: paint region. */
-	case 0xA85C:   /* EraseRgn: erase region. */
-	case 0xA85D:   /* InvertRgn: invert region. */
-	case 0xA85E:   /* FillRgn: fill region. */
-	case 0xA860:   /* MeasureText: measure text. */
-	case 0xA861:   /* StringWidth: string width. */
-	case 0xA865:   /* GetFontInfo: font info. */
-	case 0xA866:   /* ForeColor: set foreground color. */
-	case 0xA867:   /* BackColor: set background color. */
-	case 0xA868:   /* BackPat: set background pattern. */
-	case 0xA869:   /* ClipRect: set clipping rectangle. */
-	case 0xA86A:   /* GetClip: get clipping region. */
-	case 0xA86B:   /* SetClip: set clipping region. */
-		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
 	/* Memory Manager traps (DARLING: Darling's MacMemory.cpp serves these
@@ -925,6 +1139,20 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA01E:   /* SetTrapAddress */
 	case 0xA01F:   /* SetOSTrapAddress */
 		r->d[0] = 0;
+		return 0;
+	case 0xABAD:   /* Gestalt: headless stub. Returns system info based on D0 selector. */
+		/* Return common values: system version = 7.0.1 (0x0701), has Color QD = 1 */
+		switch (r->d[0]) {
+		case 0x0000:   /* gestaltSysVersion */
+			r->d[0] = 0x0701;   /* System 7.0.1 */
+			break;
+		case 0x2000:   /* gestaltHasColorQD */
+			r->d[0] = 1;
+			break;
+		default:
+			r->d[0] = 0;
+			break;
+		}
 		return 0;
 	}
 
