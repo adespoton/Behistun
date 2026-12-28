@@ -34,22 +34,19 @@
 0xA05E	FlushCodeCache	CLASSIC	no-op on the interpreter (no caches)
 0xA05F	SwapMMUMode	CLASSIC	returns current mode; no switch
 
-# Memory Manager (CLASSIC: over the SIZE partition, see classic_mem)
+# Memory Manager (CLASSIC: over the application zone, see classic_mem)
 0xA07D	NewPtr	CLASSIC	allocates a pointer in the application zone
 0xA07E	DisposePtr	CLASSIC	disposes a pointer
+0xA07F	NewPtrClear	CLASSIC	allocates and clears a pointer (classic_mem.c)
 0xA060	HLock	CLASSIC	locks a handle
 0xA061	HUnlock	CLASSIC	unlocks a handle
 0xA9E2	NewHandle	CLASSIC	allocates a relocatable block
 0xA9E3	DisposeHandle	CLASSIC	disposes a handle
-
-# Memory Manager (DARLING: Darling's MacMemory.cpp serves these via guest_call)
-# Trap words from Darling's trap-status.tsv; Darling serves them via guest_call.
-0xA07F	NewPtrClear	DARLING		allocates and clears a pointer (Darling's MacMemory.cpp)
-0xA9E4	GetHandleSize	DARLING		returns handle size (Darling's MacMemory.cpp)
-0xA9E5	SetHandleSize	DARLING		sets handle size (Darling's MacMemory.cpp)
-0xA9E6	ReallocateHandle	DARLING		reallocates a handle (Darling's MacMemory.cpp)
-0xA9E7	EmptyHandle	DARLING		empties a handle (Darling's MacMemory.cpp)
-0xA9E8	BlockMoveData	DARLING		moves block of data (Darling's MacMemory.cpp)
+0xA9E4	GetHandleSize	CLASSIC	returns handle size (classic_mem.c)
+0xA9E5	SetHandleSize	CLASSIC	sets handle size (classic_mem.c)
+0xA9E6	ReallocateHandle	DARLING	reallocates a handle (Darling's MacMemory.cpp)
+0xA9E7	EmptyHandle	CLASSIC	empties a handle (classic_mem.c)
+0xA9E8	BlockMoveData	CLASSIC	moves block of data (classic_mem.c)
 0xA9E9	HandToHand	CLASSIC	copies one handle to another (classic_mem.c classic_memutil)
 0xA9EA	PtrToHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)
 0xA9EB	PtrToXHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)

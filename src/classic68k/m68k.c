@@ -334,9 +334,32 @@ void m68k_set_sp(m68k_regs_t *r, uint32_t sp) {
 /* ------------------------------------------------------------------ */
 /* Condition code evaluation for Scc/DBcc/Bcc. */
 
-static int cc_true(uint32_t cc) {
-    /* Only AL (always) is implemented for now; others fall through. */
-    return cc == 0xEu;   /* 1110 = AL (always true) */
+static int cc_true(m68k_regs_t *r, uint32_t cc) {
+    uint32_t sr = r->sr;
+    uint32_t c = sr & 1u;       /* carry */
+    uint32_t v = (sr >> 1) & 1u; /* overflow */
+    uint32_t z = (sr >> 2) & 1u; /* zero */
+    uint32_t n = (sr >> 3) & 1u; /* negative */
+    uint32_t nvx = (n ^ v) & 1u; /* N XOR V */
+    switch (cc) {
+    case 0x0: return 1;          /* T (true) */
+    case 0x1: return 0;          /* F (false) */
+    case 0x2: return !c && !z;   /* HI (higher) */
+    case 0x3: return c || z;     /* LS (lower or same) */
+    case 0x4: return !c;         /* CC (carry clear) */
+    case 0x5: return c;          /* CS (carry set) */
+    case 0x6: return !z;         /* NE (not equal) */
+    case 0x7: return z;          /* EQ (equal) */
+    case 0x8: return !v;         /* VC (overflow clear) */
+    case 0x9: return v;          /* VS (overflow set) */
+    case 0xa: return !n;         /* PL (plus) */
+    case 0xb: return n;          /* MI (minus) */
+    case 0xc: return nvx;        /* GE (greater or equal) */
+    case 0xd: return !nvx;       /* LT (less than) */
+    case 0xe: return nvx && !z;  /* GT (greater than) */
+    case 0xf: return z || !nvx;  /* LE (less or equal) */
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -817,6 +840,47 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         r->pc = npc;
         return 0;
     }
+    /* MOVEM.L <list>,-(An): 0100 1000 1111 0AAA (0x48F0-0x48FF)
+       Save registers to memory, predecrement An. */
+    if ((w & 0xFFF0) == 0x48F0) {
+        uint32_t an = w & 7u;
+        uint32_t mask;
+        if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
+        uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+        sp -= 4;   /* pre-decrement */
+        /* Write registers D0-D7, then A0-A7 for each set bit in mask. */
+        for (int i = 0; i < 16; i++) {
+            if (!(mask & (1u << i))) continue;
+            sp -= 4;
+            if (!mem_mapped(sp, 4)) break;
+            uint32_t val = (i < 8) ? r->d[i] : r->a[i - 8];
+            st32(sp, val);
+        }
+        if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+        r->a[an] = sp;
+        r->pc = npc;
+        return 0;
+    }
+    /* MOVEM.L (An)+,<list>: 0100 1000 1100 0AAA (0x48C0-0x48CF)
+       Restore registers from memory, postincrement An. */
+    if ((w & 0xFFF0) == 0x48C0) {
+        uint32_t an = w & 7u;
+        uint32_t mask;
+        if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
+        uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+        /* Read registers D0-D7, then A0-A7 for each set bit in mask. */
+        for (int i = 0; i < 16; i++) {
+            if (!(mask & (1u << i))) continue;
+            if (!mem_mapped(sp, 4)) break;
+            uint32_t val = ld32(sp);
+            sp += 4;
+            if (i < 8) r->d[i] = val; else r->a[i - 8] = val;
+        }
+        if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+        r->a[an] = sp;
+        r->pc = npc;
+        return 0;
+    }
     case 0xF: {  /* EOR.<size> <ea>,Dn / #imm: 1111 size src dst */
         if ((w & 0xF100) == 0xF000) {
             uint32_t src_mode = (w >> 6) & 3u;
@@ -1052,7 +1116,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             r->pc = target;
             return 0;
         }
-        if (cc_true(cc)) {
+        if (cc_true(r, cc)) {
             uint32_t target = (uint32_t)((int32_t)npc + disp);
             if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
             r->pc = target;
@@ -1071,7 +1135,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t submode = (w >> 6) & 3u;
 
             if (submode == 0) {   /* Scc Dn: 0101 cc 00 0 reg */
-                r->d[reg] = cc_true(cc) ? 0xFFu : 0u;
+                r->d[reg] = cc_true(r, cc) ? 0xFFu : 0u;
                 r->pc = npc;
                 return 0;
             }
@@ -1082,7 +1146,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 } else {
                     r->d[reg]--;
                 }
-                if (r->d[reg] != 0xFFFFFFFFu && !cc_true(cc)) {
+                if (r->d[reg] != 0xFFFFFFFFu && !cc_true(r, cc)) {
                     int16_t dw;
                     if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
                     uint32_t target = (uint32_t)((int32_t)(pc + 4) + dw);

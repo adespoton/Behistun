@@ -40,6 +40,13 @@ int classic_mem_disposhandle(m68k_regs_t *r, uint32_t handle);
 int classic_mem_hlock(m68k_regs_t *r, uint32_t handle);
 int classic_mem_hunlock(m68k_regs_t *r, uint32_t handle);
 
+/* Additional Memory Manager traps (CLASSIC implementations). */
+int classic_mem_newptrclear(m68k_regs_t *r, uint32_t size);
+int classic_mem_gethandlesize(m68k_regs_t *r, uint32_t handle);
+int classic_mem_sethandlesize(m68k_regs_t *r, uint32_t handle, uint32_t size);
+int classic_mem_emptyhandle(m68k_regs_t *r, uint32_t handle);
+int classic_mem_blockmovedata(m68k_regs_t *r, uint32_t src, uint32_t dst, uint32_t size);
+
 /* Resolve a handle to its data address.  Returns 0 on success, -1 if
    the handle is invalid.  *data_out is set to 0 for a NIL handle. */
 int classic_mem_resolve_handle(uint32_t handle, uint32_t *data_out);

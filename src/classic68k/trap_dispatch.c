@@ -114,6 +114,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_mem_newptr(r, r->d[0]);
 	case 0xA07E:   /* DisposePtr: A0 = pointer. */
 		return classic_mem_disposptr(r, r->a[0]);
+	case 0xA07F:   /* NewPtrClear: D0 = size; A0 = address or NIL (zero-filled). */
+		return classic_mem_newptrclear(r, r->d[0]);
 	case 0xA060:   /* HLock: A0 = handle. */
 		return classic_mem_hlock(r, r->a[0]);
 	case 0xA061:   /* HUnlock: A0 = handle. */
@@ -122,6 +124,14 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_mem_newhandle(r, r->d[0]);
 	case 0xA9E3:   /* DisposeHandle: A0 = handle. */
 		return classic_mem_disposhandle(r, r->a[0]);
+	case 0xA9E4:   /* GetHandleSize: A0 = handle; D0 = size. */
+		return classic_mem_gethandlesize(r, r->a[0]);
+	case 0xA9E5:   /* SetHandleSize: A0 = handle, D0 = new size. */
+		return classic_mem_sethandlesize(r, r->a[0], r->d[0]);
+	case 0xA9E7:   /* EmptyHandle: A0 = handle. */
+		return classic_mem_emptyhandle(r, r->a[0]);
+	case 0xA9E8:   /* BlockMoveData: A0 = src, A1 = dst, D0 = byte count. */
+		return classic_mem_blockmovedata(r, r->a[0], r->a[1], r->d[0]);
 	}
 
 	/* Clock / parameter RAM traps (CLASSIC: host-owned, no effect). */
@@ -797,17 +807,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	/* Memory Manager traps (DARLING: Darling's MacMemory.cpp serves these
 	   via guest_call). */
 	switch (word) {
-	case 0xA07F:   /* NewPtrClear: allocates and clears a pointer. */
-	case 0xA9E4:   /* GetHandleSize: returns handle size. */
-	case 0xA9E5:   /* SetHandleSize: sets handle size. */
 	case 0xA9E6:   /* ReallocateHandle: reallocates a handle. */
-	case 0xA9E7:   /* EmptyHandle: empties a handle. */
-	case 0xA9E8:   /* BlockMoveData: moves block of data. */
-	case 0xA9E9:   /* HandToHand: copies one handle to another. */
-	case 0xA9EA:   /* PtrToHand: copies pointer to handle. */
-	case 0xA9EB:   /* PtrToXHand: copies pointer to handle. */
-	case 0xA9EC:   /* HandAndHand: appends one handle to another. */
-	case 0xA9ED:   /* PtrAndHand: appends pointer to handle. */
 	case 0xA9EE:   /* MaxBlock: largest free block. */
 	case 0xA9EF:   /* MaxBlockSys: largest free block in system heap. */
 	case 0xA220:   /* PurgeSpace: free space after purge. */
