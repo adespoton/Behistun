@@ -172,7 +172,7 @@ static int test_instructions(void) {
         st16(code_addr + 2, 0x4280u);   /* CLR.L D0 */
         st16(code_addr + 4, 0x4480u);   /* NEG.L D0 */
         st16(code_addr + 6, 0x4680u);   /* NOT.L D0 */
-        st16(code_addr + 8, 0xD000u);   /* ADD.L D0, D0 */
+        st16(code_addr + 8, 0xD200u);   /* ADD.L D0, D0 */
         st16(code_addr + 10, 0x4E72u);  /* STOP */
 
         m68k_set_pc(m68k, code_addr);
@@ -204,8 +204,8 @@ static int test_instructions(void) {
         /* subroutine at code_addr+8: */
         /* MOVEQ #3, D1          (0x7203: reg=1, data=3) */
         st16(code_addr + 8, 0x7203u);
-        /* ADD.L D1, D0          (0xD200: src=D1, dst=D0) */
-        st16(code_addr + 10, 0xD200u);
+        /* ADD.L D1, D0          (0xD208: src=D1, dst=D0) */
+        st16(code_addr + 10, 0xD208u);
         /* RTS                   (0x4E75) ← returns to code_addr+4 */
         st16(code_addr + 12, 0x4E75u);
 

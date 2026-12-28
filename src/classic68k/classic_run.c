@@ -130,6 +130,13 @@ skip_code0:
 	m68k_set_sp(l->m68k, classic_initial_sp(&l->mem));
 	/* Set A5 (address register 5 is index 5). */
 	l->m68k->a[5] = classic_initial_a5(&l->mem);
+	/* Set A2 to the application code base (conventional Mac startup value;
+	   used by JSR (d,A2) indirect calls through the jump table). */
+	if (!app->is_cfm) {
+		l->m68k->a[2] = app->code0_at;
+	}
+	/* Set A6 to A5 (stack frame pointer; applications use LINK/UNLK with A6). */
+	l->m68k->a[6] = l->m68k->a[5];
 
 	/* Set up the trap dispatch context. */
 	l->dispatch.m68k = l->m68k;
@@ -177,6 +184,10 @@ int classic_run(struct classic_launch *l, FILE *err) {
 			break;
 		case M68K_EVENT_KIND(M68K_EVENT_FAULT):
 			fprintf(err, "LaunchCFMApp: %s: fault at pc 0x%08x\n", l->app.path, l->m68k->pc);
+			for (int i = 0; i < 8; i++)
+				fprintf(err, "  D%d=0x%08x  A%d=0x%08x\n",
+					i, l->m68k->d[i], i, l->m68k->a[i]);
+			fprintf(err, "  SR=0x%04x\n", l->m68k->sr);
 			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
 			return CLASSIC_EXIT_FAILURE;
 		default:

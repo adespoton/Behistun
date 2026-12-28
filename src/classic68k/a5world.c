@@ -79,6 +79,9 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 	mem->globals_at = a5;
 	mem->code0_entry = code0_entry;
 
+	fprintf(stderr, "DEBUG classic_prepare_memory: code0_at=0x%08x code0_len=0x%x num_segments=%u jt_len=0x%x heap_start=0x%08x heap_limit=0x%08x stack_top=0x%08x a5=0x%08x\n",
+		code0_at, code_len, num_segments, jump_table_len, heap_start, heap_limit, stack_top, a5);
+
 	/* Sanity: all addresses must be below 16 MiB for 24-bit addressing. */
 	if (heap_limit > 0x01000000u || stack_top > 0x01000000u) return -1;
 	return 0;
