@@ -44,7 +44,8 @@
 0xA9E3	DisposeHandle	CLASSIC	disposes a handle
 0xA9E4	GetHandleSize	CLASSIC	returns handle size (classic_mem.c)
 0xA9E5	SetHandleSize	CLASSIC	sets handle size (classic_mem.c)
-0xA9E6	ReallocateHandle	DARLING	reallocates a handle (Darling's MacMemory.cpp)
+0xA9E6	ReallocateHandle	CLASSIC	headless stub
+
 0xA9E7	EmptyHandle	CLASSIC	empties a handle (classic_mem.c)
 0xA9E8	BlockMoveData	CLASSIC	moves block of data (classic_mem.c)
 0xA9E9	HandToHand	CLASSIC	copies one handle to another (classic_mem.c classic_memutil)
@@ -52,29 +53,51 @@
 0xA9EB	PtrToXHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)
 0xA9EC	HandAndHand	CLASSIC	appends one handle to another (classic_mem.c classic_memutil)
 0xA9ED	PtrAndHand	CLASSIC	appends pointer to handle (classic_mem.c classic_memutil)
-0xA9EE	MaxBlock	DARLING	largest free block (Darling's MacMemory.cpp)
-0xA9EF	MaxBlockSys	DARLING	largest free block in system heap (Darling's MacMemory.cpp)
-0xA220	PurgeSpace	DARLING		free space after purge (Darling's MacMemory.cpp)
-0xA221	PurgeSpaceSys	DARLING		free space in system heap (Darling's MacMemory.cpp)
-0xA222	HandleZone	DARLING		zone containing handle (Darling's MacMemory.cpp)
-0xA223	PtrZone	DARLING		zone containing pointer (Darling's MacMemory.cpp)
-0xA224	SetPtrSize	DARLING		sets pointer size (Darling's MacMemory.cpp)
-0xA225	NewEmptyHandle	DARLING		creates empty handle (Darling's MacMemory.cpp)
-0xA226	NewEmptyHandleSys	DARLING		creates empty handle in system heap (Darling's MacMemory.cpp)
-0xA227	TempNewHandle	DARLING		creates temporary handle (Darling's MacMemory.cpp)
-0xA228	TempDisposeHandle	DARLING		disposes temporary handle (Darling's MacMemory.cpp)
-0xA229	TempHLock	DARLING		locks temporary handle (Darling's MacMemory.cpp)
-0xA22A	TempHUnlock	DARLING		unlocks temporary handle (Darling's MacMemory.cpp)
-0xA22B	TempFreeMem	DARLING		free temp memory (Darling's MacMemory.cpp)
-0xA22C	TempMaxMem	DARLING		max temp memory (Darling's MacMemory.cpp)
-0xA22D	TempTopMem	DARLING		top temp memory (Darling's MacMemory.cpp)
+0xA9EE	MaxBlock	CLASSIC	headless stub
+
+0xA9EF	MaxBlockSys	CLASSIC	headless stub
+
+0xA220	PurgeSpace	CLASSIC	headless stub
+
+0xA221	PurgeSpaceSys	CLASSIC	headless stub
+
+0xA222	HandleZone	CLASSIC	headless stub
+
+0xA223	PtrZone	CLASSIC	headless stub
+
+0xA224	SetPtrSize	CLASSIC	headless stub
+
+0xA225	NewEmptyHandle	CLASSIC	headless stub
+
+0xA226	NewEmptyHandleSys	CLASSIC	headless stub
+
+0xA227	TempNewHandle	CLASSIC	headless stub
+
+0xA228	TempDisposeHandle	CLASSIC	headless stub
+
+0xA229	TempHLock	CLASSIC	headless stub
+
+0xA22A	TempHUnlock	CLASSIC	headless stub
+
+0xA22B	TempFreeMem	CLASSIC	headless stub
+
+0xA22C	TempMaxMem	CLASSIC	headless stub
+
+0xA22D	TempTopMem	CLASSIC	headless stub
+
 0xA22E	StackSpace	CLASSIC	SP minus ApplLimit (classic_run.c)
-0xA22F	HSetRBit	DARLING		sets resource bit (Darling's MacMemory.cpp)
-0xA230	HClrRBit	DARLING		clears resource bit (Darling's MacMemory.cpp)
-0xA231	RecoverHandle	DARLING		recovers handle (Darling's MacMemory.cpp)
-0xA232	RecoverHandleSys	DARLING		recovers handle in system heap (Darling's MacMemory.cpp)
-0xA233	MoveHHi	DARLING		moves handle high (Darling's MacMemory.cpp)
-0xA234	ReserveMemSys	DARLING		reserves memory in system heap (Darling's MacMemory.cpp)
+0xA22F	HSetRBit	CLASSIC	headless stub
+
+0xA230	HClrRBit	CLASSIC	headless stub
+
+0xA231	RecoverHandle	CLASSIC	headless stub
+
+0xA232	RecoverHandleSys	CLASSIC	headless stub
+
+0xA233	MoveHHi	CLASSIC	headless stub
+
+0xA234	ReserveMemSys	CLASSIC	headless stub
+
 
 # File Manager (CLASSIC: headless stubs for file access)
 0xA200	FSOpen		CLASSIC		open file (headless stub)

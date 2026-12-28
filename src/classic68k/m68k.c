@@ -1092,14 +1092,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
     /* Bcc / BRA / BSR (opcode 0110). */
     case 0x6: {
         uint32_t cc = (w >> 8) & 0xFu;
-        int32_t disp;
-        if ((w & 0x00FF) == 0) {
-            int16_t dw;
-            if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
-            disp = dw;
-        } else {
-            disp = (int8_t)(w & 0xFF);
-        }
+        int32_t disp = (int8_t)(w & 0xFF);  /* 8-bit signed displacement */
         if (cc == 0) {   /* BRA (always) */
             uint32_t target = (uint32_t)((int32_t)npc + disp);
             if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
@@ -1189,9 +1182,16 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                     case 3: /* ROR.L */
                         v = (v >> 1) | (v << 31);
                         break;
-                    case 4: /* ROXL.L - not yet */
+                    case 4: /* ROXL.L: rotate left through X bit */
+                        v = ((v << 1) | ((r->sr >> 4) & 1u)) & 0xFFFFFFFFu;
+                        r->sr = (r->sr & ~0x10u) | ((v & 0x80000000u) ? 0x10u : 0u);
                         break;
-                    case 5: /* ROXR.L - not yet */
+                    case 5: /* ROXR.L: rotate right through X bit */
+                        v = (v >> 1) | (((r->sr >> 4) & 1u) << 31);
+                        r->sr = (r->sr & ~0x10u) | ((v & 0x00000001u) ? 0x10u : 0u);
+                        break;
+                    case 6: /* ASR.L: arithmetic shift right (preserve sign bit) */
+                        v = (v >> 1) | (v & 0x80000000u);
                         break;
                     default:
                         break;
@@ -1230,11 +1230,14 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
     while (budget == 0 || r->ninsn < budget) {
         uint32_t pc = r->pc;
         if (r->addr_mode == M68K_ADDR_24) pc &= 0x00FFFFFFu;
-        if (!mem_mapped(pc, 2)) return M68K_EVENT_FAULT;
+        if (!mem_mapped(pc, 2)) {
+            fprintf(stderr, "m68k_run: FETCH FAULT at pc=0x%08X (page 0x%03X not mapped)\n", pc, pc / 0x1000);
+            return M68K_EVENT_FAULT;
+        }
         r->pc = pc;
         uint16_t w = (uint16_t)ld16(pc);
         static int trace_n = 0;
-        if (trace_n < 80) {
+        if (trace_n < 60) {
             fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A2=0x%08x A5=0x%08x A6=0x%08x A7=0x%08x\n",
                 trace_n, pc, w, r->d[0], r->a[0], r->a[2], r->a[5], r->a[6], r->a[7]);
             trace_n++;

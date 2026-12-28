@@ -882,8 +882,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
-	/* Palette Manager traps (DARLING: Darling's QDPalettes.cpp serves
-	   these via guest_call). */
+	/* Palette Manager traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA8C0:   /* NewPalette: new palette. */
 	case 0xA8C1:   /* GetNewPalette: get new palette. */
@@ -901,11 +900,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8CD:   /* AnimatePalette: animate palette. */
 	case 0xA8CE:   /* GetEntryColor: get entry color. */
 	case 0xA8CF:   /* SetEntryColor: set entry color. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
-	/* GWorld traps (DARLING: Darling's QDExtensions serves these
-	   via guest_call). */
+	/* GWorld traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA8D0:   /* NewGWorld: new GWorld. */
 	case 0xA8D1:   /* DisposeGWorld: dispose GWorld. */
@@ -921,11 +920,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8EC:   /* GetGWorldDevice: get GWorld device. */
 	case 0xA8ED:   /* PixMap32Bit: pix map 32 bit. */
 	case 0xA8EE:   /* GetGWorldPixMap: get GWorld pix map. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
-	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
-	   via guest_call). */
+	/* QuickDraw Color traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA879:   /* ScrollRect: scroll rectangle. */
 	case 0xA87A:   /* CopyBits: copy bits. */
@@ -933,11 +932,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA87C:   /* SetPortBits: set port bits. */
 	case 0xA87D:   /* CalcMask: calculate mask. */
 	case 0xA87E:   /* SeedFill: seed fill. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
-	/* QuickDraw text traps (DARLING: Darling's QD serves these
-	   via guest_call). */
+	/* QuickDraw text traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA85F:   /* TextWidth: text width. */
 	case 0xA860:   /* MeasureText: measure text. */
@@ -945,11 +944,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA862:   /* CharWidth: character width. */
 	case 0xA863:   /* DrawChar: draw character. */
 	case 0xA864:   /* DrawText: draw text. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
-	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
-	   via guest_call). */
+	/* QuickDraw Color traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA86C:   /* RGBForeColor: set RGB foreground color. */
 	case 0xA86D:   /* RGBBackColor: set RGB background color. */
@@ -961,11 +960,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA876:   /* FillCRect: fill color rectangle. */
 	case 0xA877:   /* FillCRgn: fill color region. */
 	case 0xA878:   /* FillCPoly: fill color polygon. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
-	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
-	   via guest_call). */
+	/* Font Manager traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA8C0:   /* NewPalette: new palette. */
 	case 0xA8C1:   /* GetNewPalette: get new palette. */
@@ -983,7 +982,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8CD:   /* AnimatePalette: animate palette. */
 	case 0xA8CE:   /* GetEntryColor: get entry color. */
 	case 0xA8CF:   /* SetEntryColor: set entry color. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
 	/* GWorld traps (DARLING: Darling's QDExtensions serves these
@@ -1080,34 +1080,80 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	switch (word) {
 	}
 
-	/* Memory Manager traps (DARLING: Darling's MacMemory.cpp serves these
-	   via guest_call). */
+	/* Memory Manager traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA9E6:   /* ReallocateHandle: reallocates a handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA9EE:   /* MaxBlock: largest free block. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA9EF:   /* MaxBlockSys: largest free block in system heap. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA220:   /* PurgeSpace: free space after purge. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA221:   /* PurgeSpaceSys: free space in system heap. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA222:   /* HandleZone: zone containing handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA223:   /* PtrZone: zone containing pointer. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA224:   /* SetPtrSize: sets pointer size. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA225:   /* NewEmptyHandle: creates empty handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA226:   /* NewEmptyHandleSys: creates empty handle in system heap. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA227:   /* TempNewHandle: creates temporary handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA228:   /* TempDisposeHandle: disposes temporary handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA229:   /* TempHLock: locks temporary handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22A:   /* TempHUnlock: unlocks temporary handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22B:   /* TempFreeMem: free temp memory. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22C:   /* TempMaxMem: max temp memory. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22D:   /* TempTopMem: top temp memory. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22E:   /* StackSpace: SP minus ApplLimit. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA22F:   /* HSetRBit: sets resource bit. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA230:   /* HClrRBit: clears resource bit. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA231:   /* RecoverHandle: recovers handle. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA232:   /* RecoverHandleSys: recovers handle in system heap. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA233:   /* MoveHHi: moves handle high. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA234:   /* ReserveMemSys: reserves memory in system heap. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;
+		return 0;
 	}
 
 	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these

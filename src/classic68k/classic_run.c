@@ -110,6 +110,14 @@ skip_code0:
 	/* Map a large region below CODE 0 so software can jump to addresses
 	   below CODE 0 without faulting. Map 2MB from 0x0-0x200000. */
 	if (!mem_mapped(0x0, 0x200000)) {
+		if (mem_alloc(0x0, 0x200000, MEM_FIXED) != 0x0) {
+			fprintf(stderr, "LaunchCFMApp: %s: cannot map low-memory region\n", app->path);
+			return CLASSIC_ERR_FAILURE;
+		}
+	}
+	/* Map a large region below CODE 0 so software can jump to addresses
+	   below CODE 0 without faulting. Map 2MB from 0x0-0x200000. */
+	if (!mem_mapped(0x0, 0x200000)) {
 		mem_alloc(0x0, 0x200000, MEM_FIXED);
 	}
 
