@@ -864,6 +864,24 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             r->pc = npc;
             return 0;
         }
+        /* EXG: exchange registers (opcode 1100, spec = 001).
+           Encoding: 1100 0001 r mm src dst
+           bit 8: r (0=Dn<->Dm, 1=An<->Am or Dn<->An)
+           bits 7-5: source register
+           bits 2-0: destination register */
+        if ((w & 0xFF00) == 0xC100) {
+            uint32_t dir = (w >> 8) & 1u;
+            uint32_t src = (w >> 5) & 7u;
+            uint32_t dst = w & 7u;
+            uint32_t tmp;
+            if (dir == 0u) {   /* EXG Dn,Dm */
+                tmp = r->d[src]; r->d[src] = r->d[dst]; r->d[dst] = tmp;
+            } else {   /* EXG An,Am (treat as address register exchange) */
+                tmp = r->a[src]; r->a[src] = r->a[dst]; r->a[dst] = tmp;
+            }
+            r->pc = npc;
+            return 0;
+        }
         /* Unknown ADD encoding: skip. */
         r->pc = npc;
         return 0;

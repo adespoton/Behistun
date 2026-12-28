@@ -52,13 +52,13 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 		jump_table_len = jump_table_at;
 	}
 
-	/* A5 = end of jump table = start of globals.  Negative offsets from A5
-	   index the jump table; positive offsets index application globals. */
-	uint32_t a5 = code0_at + jump_table_len;
-
 	/* The application heap starts right after CODE 0 (rounded up). */
 	uint32_t heap_start = code0_at + code_len;
-	if (heap_start < a5) heap_start = a5;
+
+	/* A5 = start of globals = heap start.  Negative offsets from A5
+	   would index the jump table (embedded in CODE 0); positive offsets
+	   index application globals allocated from the heap. */
+	uint32_t a5 = heap_start;
 
 	/* ApplLimit: the heap cannot grow beyond this. */
 	uint32_t heap_limit = heap_start + heap_size + CLASSIC_ZONE_HEADROOM;

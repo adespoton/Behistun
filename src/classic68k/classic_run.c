@@ -167,8 +167,6 @@ int classic_run(struct classic_launch *l, FILE *err) {
 	uint32_t budget = 50000u;   /* instructions between host polls (like Darling) */
 	for (;;) {
 		uint32_t ev = m68k_run(l->m68k, budget);
-		fprintf(stderr, "DEBUG: m68k_run ev=0x%08X pc=0x%08X ninsn=%u\n", ev, l->m68k->pc, l->m68k->ninsn);
-		fflush(stderr);
 		switch (M68K_EVENT_KIND(ev)) {
 		case M68K_EVENT_KIND(M68K_EVENT_BRIDGE): {
 			/* A-line trap: dispatch it. */
@@ -238,6 +236,9 @@ int classic_load_seg(struct classic_launch *l, uint16_t seg_id, uint32_t *handle
 
 	const uint8_t *seg_bytes = l->app.seg_bytes[seg_id];
 	uint32_t seg_len = l->app.seg_len[seg_id];
+
+	/* Handle unknown length sentinel (0xFFFFFFFF from resource fork). */
+	if (seg_len == 0 || seg_len == 0xFFFFFFFFu) seg_len = 0x00010000u;   /* 64 KiB default */
 
 	/* Find where to place this CODE segment in guest memory.
 	   For the initial profile, place CODE segments at contiguous addresses

@@ -47,6 +47,13 @@ int classic_mem_sethandlesize(m68k_regs_t *r, uint32_t handle, uint32_t size);
 int classic_mem_emptyhandle(m68k_regs_t *r, uint32_t handle);
 int classic_mem_blockmovedata(m68k_regs_t *r, uint32_t src, uint32_t dst, uint32_t size);
 
+/* Handle-to-handle and pointer-to-handle Memory Manager traps. */
+int classic_mem_handtohand(m68k_regs_t *r, uint32_t src_handle);
+int classic_mem_ptrtohand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size);
+int classic_mem_ptrtoxhand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size, uint32_t dst_handle);
+int classic_mem_handandhand(m68k_regs_t *r, uint32_t src_handle, uint32_t dst_handle);
+int classic_mem_ptrandhand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size, uint32_t dst_handle);
+
 /* Resolve a handle to its data address.  Returns 0 on success, -1 if
    the handle is invalid.  *data_out is set to 0 for a NIL handle. */
 int classic_mem_resolve_handle(uint32_t handle, uint32_t *data_out);

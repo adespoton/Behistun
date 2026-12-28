@@ -132,6 +132,16 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_mem_emptyhandle(r, r->a[0]);
 	case 0xA9E8:   /* BlockMoveData: A0 = src, A1 = dst, D0 = byte count. */
 		return classic_mem_blockmovedata(r, r->a[0], r->a[1], r->d[0]);
+	case 0xA9E9:   /* HandToHand: A0 = src handle; A0 = new handle, D0 = result. */
+		return classic_mem_handtohand(r, r->a[0]);
+	case 0xA9EA:   /* PtrToHand: A0 = ptr, D0 = size; A0 = new handle, D0 = result. */
+		return classic_mem_ptrtohand(r, r->a[0], r->d[0]);
+	case 0xA9EB:   /* PtrToXHand: A0 = ptr, D0 = size, A1 = dest handle; D0 = result. */
+		return classic_mem_ptrtoxhand(r, r->a[0], r->d[0], r->a[1]);
+	case 0xA9EC:   /* HandAndHand: A0 = src handle, A1 = dest handle; A0 = new handle, D0 = result. */
+		return classic_mem_handandhand(r, r->a[0], r->a[1]);
+	case 0xA9ED:   /* PtrAndHand: A0 = ptr, D0 = size, A1 = dest handle; D0 = result. */
+		return classic_mem_ptrandhand(r, r->a[0], r->d[0], r->a[1]);
 	}
 
 	/* Clock / parameter RAM traps (CLASSIC: host-owned, no effect). */
@@ -161,6 +171,9 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		st32(0x0120, 0);   /* JGrafPort = 0 */
 		/* Set TheZone placeholder. */
 		st32(0x0824, 0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA8FE:   /* InitFonts: no args; headless stub, noErr. */
 		r->d[0] = 0;
 		return 0;
 	case 0xA005:   /* OpenPort: no args (headless stub). */

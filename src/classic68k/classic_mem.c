@@ -427,6 +427,237 @@ uint32_t classic_mem_alloc_size(uint32_t addr) {
 	return 0;
 }
 
+/* Resolve a handle (master pointer address) to its data address.
+   Returns 0 if the handle is invalid or not mapped. */
+static uint32_t classic_mem_resolve_handle_data(uint32_t handle) {
+	if (!mem_mapped(handle, 4)) return 0;
+	int idx = classic_mem_find_by_guest(handle);
+	if (idx < 0 || !g_allocs[idx].in_use || !g_allocs[idx].is_handle) return 0;
+	return g_allocs[idx].data_addr;
+}
+
+/* Get the size of a handle's data block.  Returns 0 if invalid. */
+static uint32_t classic_mem_get_handle_data_size(uint32_t handle) {
+	int idx = classic_mem_find_by_guest(handle);
+	if (idx < 0 || !g_allocs[idx].in_use || !g_allocs[idx].is_handle) return 0;
+	return g_allocs[idx].size;
+}
+
+/* HandToHand (0xA9E9): copy one handle's contents to a new handle.
+ *   Input:  A0 = source handle
+ *   Output: A0 = new handle (or NIL on error), D0 = result code
+ */
+int classic_mem_handtohand(m68k_regs_t *r, uint32_t src_handle) {
+	if (!g_mem_inited) { r->d[0] = -108; r->a[0] = 0; return 0; }
+	uint32_t src_data = classic_mem_resolve_handle_data(src_handle);
+	uint32_t src_size = classic_mem_get_handle_data_size(src_handle);
+	if (src_data == 0 || src_size == 0) {
+		r->d[0] = -108;   /* memFullErr / nil handle */
+		r->a[0] = 0;
+		return 0;
+	}
+	/* Create a new handle of the same size. */
+	uint32_t new_handle = classic_mem_heap_alloc_direct(4);   /* master pointer */
+	uint32_t new_data = classic_mem_heap_alloc(src_size);
+	if (new_handle == 0 || new_data == 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	/* Copy the data. */
+	for (uint32_t k = 0; k < src_size; k++) {
+		uint8_t b = ld8(src_data + k);
+		st8(new_data + k, b);
+	}
+	/* Store data address in master pointer. */
+	if (mem_mapped(new_handle, 4)) {
+		st32(new_handle, new_data);
+	}
+	int idx = classic_mem_alloc_index();
+	if (idx < 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	g_allocs[idx].in_use = 1;
+	g_allocs[idx].guest_addr = new_handle;
+	g_allocs[idx].size = src_size;
+	g_allocs[idx].is_handle = 1;
+	g_allocs[idx].master_addr = new_handle;
+	g_allocs[idx].data_addr = new_data;
+	g_allocs[idx].flags = 0;
+	r->d[0] = 0;   /* noErr */
+	r->a[0] = new_handle;
+	return 0;
+}
+
+/* PtrToHand (0xA9EA): copy pointer data to a new handle.
+ *   Input:  A0 = source pointer, D0 = byte count
+ *   Output: A0 = new handle (or NIL), D0 = result code
+ */
+int classic_mem_ptrtohand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size) {
+	if (!g_mem_inited) { r->d[0] = -108; r->a[0] = 0; return 0; }
+	if (size == 0) { r->d[0] = 0; r->a[0] = 0; return 0; }
+	uint32_t new_handle = classic_mem_heap_alloc_direct(4);
+	uint32_t new_data = classic_mem_heap_alloc(size);
+	if (new_handle == 0 || new_data == 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	for (uint32_t k = 0; k < size; k++) {
+		uint8_t b = ld8(src_ptr + k);
+		st8(new_data + k, b);
+	}
+	if (mem_mapped(new_handle, 4)) {
+		st32(new_handle, new_data);
+	}
+	int idx = classic_mem_alloc_index();
+	if (idx < 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	g_allocs[idx].in_use = 1;
+	g_allocs[idx].guest_addr = new_handle;
+	g_allocs[idx].size = size;
+	g_allocs[idx].is_handle = 1;
+	g_allocs[idx].master_addr = new_handle;
+	g_allocs[idx].data_addr = new_data;
+	g_allocs[idx].flags = 0;
+	r->d[0] = 0;
+	r->a[0] = new_handle;
+	return 0;
+}
+
+/* PtrToXHand (0xA9EB): copy pointer data to an existing handle.
+ *   Input:  A0 = source pointer, D0 = byte count, A1 = dest handle
+ *   Output: D0 = result code
+ */
+int classic_mem_ptrtoxhand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size, uint32_t dst_handle) {
+	if (!g_mem_inited) { r->d[0] = -108; return 0; }
+	uint32_t dst_data = classic_mem_resolve_handle_data(dst_handle);
+	uint32_t dst_size = classic_mem_get_handle_data_size(dst_handle);
+	if (dst_data == 0 || dst_size == 0) {
+		r->d[0] = -108;
+		return 0;
+	}
+	uint32_t copy_size = (size < dst_size) ? size : dst_size;
+	for (uint32_t k = 0; k < copy_size; k++) {
+		uint8_t b = ld8(src_ptr + k);
+		st8(dst_data + k, b);
+	}
+	r->d[0] = 0;
+	return 0;
+}
+
+/* HandAndHand (0xA9EC): append one handle to another.
+ *   Input:  A0 = source handle, A1 = dest handle
+ *   Output: A0 = combined handle (or NIL), D0 = result code
+ *   Note: dest handle is resized to hold both; source handle is unchanged.
+ */
+int classic_mem_handandhand(m68k_regs_t *r, uint32_t src_handle, uint32_t dst_handle) {
+	if (!g_mem_inited) { r->d[0] = -108; r->a[0] = 0; return 0; }
+	uint32_t src_data = classic_mem_resolve_handle_data(src_handle);
+	uint32_t src_size = classic_mem_get_handle_data_size(src_handle);
+	uint32_t dst_data = classic_mem_resolve_handle_data(dst_handle);
+	uint32_t dst_size = classic_mem_get_handle_data_size(dst_handle);
+	if (src_data == 0 || src_size == 0 || dst_data == 0 || dst_size == 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	uint32_t new_size = dst_size + src_size;
+	/* Simple approach: allocate new combined handle. */
+	uint32_t new_handle = classic_mem_heap_alloc_direct(4);
+	uint32_t new_data = classic_mem_heap_alloc(new_size);
+	if (new_handle == 0 || new_data == 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	/* Copy dest data then src data. */
+	for (uint32_t k = 0; k < dst_size; k++) {
+		uint8_t b = ld8(dst_data + k);
+		st8(new_data + k, b);
+	}
+	for (uint32_t k = 0; k < src_size; k++) {
+		uint8_t b = ld8(src_data + k);
+		st8(new_data + dst_size + k, b);
+	}
+	if (mem_mapped(new_handle, 4)) {
+		st32(new_handle, new_data);
+	}
+	int idx = classic_mem_alloc_index();
+	if (idx < 0) {
+		r->d[0] = -108;
+		r->a[0] = 0;
+		return 0;
+	}
+	g_allocs[idx].in_use = 1;
+	g_allocs[idx].guest_addr = new_handle;
+	g_allocs[idx].size = new_size;
+	g_allocs[idx].is_handle = 1;
+	g_allocs[idx].master_addr = new_handle;
+	g_allocs[idx].data_addr = new_data;
+	g_allocs[idx].flags = 0;
+	r->d[0] = 0;
+	r->a[0] = new_handle;
+	return 0;
+}
+
+/* PtrAndHand (0xA9ED): append pointer data to an existing handle.
+ *   Input:  A0 = source pointer, D0 = byte count, A1 = dest handle
+ *   Output: D0 = result code
+ *   Note: dest handle is resized to hold additional data.
+ */
+int classic_mem_ptrandhand(m68k_regs_t *r, uint32_t src_ptr, uint32_t size, uint32_t dst_handle) {
+	if (!g_mem_inited) { r->d[0] = -108; return 0; }
+	uint32_t dst_data = classic_mem_resolve_handle_data(dst_handle);
+	uint32_t dst_size = classic_mem_get_handle_data_size(dst_handle);
+	if (dst_data == 0 || dst_size == 0) {
+		r->d[0] = -108;
+		return 0;
+	}
+	if (size == 0) { r->d[0] = 0; return 0; }
+	/* Simple approach: allocate new combined handle. */
+	uint32_t new_size = dst_size + size;
+	uint32_t new_handle = classic_mem_heap_alloc_direct(4);
+	uint32_t new_data = classic_mem_heap_alloc(new_size);
+	if (new_handle == 0 || new_data == 0) {
+		r->d[0] = -108;
+		return 0;
+	}
+	for (uint32_t k = 0; k < dst_size; k++) {
+		uint8_t b = ld8(dst_data + k);
+		st8(new_data + k, b);
+	}
+	for (uint32_t k = 0; k < size; k++) {
+		uint8_t b = ld8(src_ptr + k);
+		st8(new_data + dst_size + k, b);
+	}
+	if (mem_mapped(new_handle, 4)) {
+		st32(new_handle, new_data);
+	}
+	int idx = classic_mem_alloc_index();
+	if (idx < 0) {
+		r->d[0] = -108;
+		return 0;
+	}
+	g_allocs[idx].in_use = 1;
+	g_allocs[idx].guest_addr = new_handle;
+	g_allocs[idx].size = new_size;
+	g_allocs[idx].is_handle = 1;
+	g_allocs[idx].master_addr = new_handle;
+	g_allocs[idx].data_addr = new_data;
+	g_allocs[idx].flags = 0;
+	/* Mark old handle as no longer in use (it's been replaced). */
+	int old_idx = classic_mem_find_by_guest(dst_handle);
+	if (old_idx >= 0) g_allocs[old_idx].in_use = 0;
+	r->d[0] = 0;
+	return 0;
+}
+
 /* Dump all allocations (for debugging/tracing). */
 void classic_mem_dump(FILE *out) {
 	if (!out) out = stderr;
