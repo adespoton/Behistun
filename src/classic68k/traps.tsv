@@ -612,3 +612,62 @@
 0xAB48	UncategorizedCFM	CLASSIC	headless stub
 0xACA2	UncategorizedCFM	CLASSIC	headless stub
 0xADCA	UncategorizedCFM	CLASSIC	headless stub
+
+# Newly discovered traps from Batch 8 survey (apps 1130-1630) (CLASSIC: headless stubs)
+0xA036	MoreMasters	CLASSIC	allocates additional master pointers (Memory Manager)
+0xA040	ReserveMem	CLASSIC	reserves memory in heap (Memory Manager)
+0xA04B	SetGrowZone	CLASSIC	sets grow zone function (Memory Manager)
+0xA254	UncategorizedOS	CLASSIC	headless stub
+0xA25A	UncategorizedOS	CLASSIC	headless stub
+0xA260	FSDispatch	CLASSIC	file system dispatch selector (headless stub)
+0xA266	UncategorizedOS	CLASSIC	headless stub
+0xA26C	UncategorizedOS	CLASSIC	headless stub
+0xA272	UncategorizedOS	CLASSIC	headless stub
+0xA278	UncategorizedOS	CLASSIC	headless stub
+0xA27E	UncategorizedOS	CLASSIC	headless stub
+0xA284	UncategorizedOS	CLASSIC	headless stub
+0xA28A	UncategorizedOS	CLASSIC	headless stub
+0xA290	UncategorizedOS	CLASSIC	headless stub
+0xA296	UncategorizedOS	CLASSIC	headless stub
+0xA29C	UncategorizedOS	CLASSIC	headless stub
+0xA2A2	UncategorizedOS	CLASSIC	headless stub
+0xA2A8	UncategorizedOS	CLASSIC	headless stub
+0xA2E0	UncategorizedOS	CLASSIC	headless stub
+0xA322	UncategorizedOS	CLASSIC	headless stub
+0xA400	UncategorizedSound	CLASSIC	headless stub
+0xA4EB	UncategorizedSound	CLASSIC	headless stub
+0xA89D	PenPat	CLASSIC	sets pen pattern (QuickDraw)
+0xA89F	UncategorizedToolbox	CLASSIC	headless stub
+0xA8B0	FrameRoundRect	CLASSIC	draws rounded rectangle outline (QuickDraw)
+0xA8E1	InsetRgn	CLASSIC	insets a region (QuickDraw)
+0xA904	DrawGrowIcon	CLASSIC	draws window grow icon (Window Manager)
+0xA91D	SizeWindow	CLASSIC	changes window size (Window Manager)
+0xA985	Alert	CLASSIC	displays alert dialog (Dialog Manager)
+0xA99B	SetResLoad	CLASSIC	sets resource load flag (Resource Manager)
+0xA9B9	GetCursor	CLASSIC	returns cursor handle (QuickDraw)
+0xAA3F	SetEntries	CLASSIC	sets color table entries (Color QuickDraw)
+0xAA46	GetNewCWindow	CLASSIC	creates color window from template (Window Manager)
+0xAA52	HighLevelFSDispatch	CLASSIC	High-Level File System dispatch (headless stub)
+0xAAF1	UncategorizedCFM	CLASSIC	headless stub
+0xAC4A	UncategorizedCFM	CLASSIC	headless stub
+0xAE4A	UncategorizedCFM	CLASSIC	headless stub
+0xAE4E	UncategorizedCFM	CLASSIC	headless stub
+0xAE52	UncategorizedCFM	CLASSIC	headless stub
+0xAE56	UncategorizedCFM	CLASSIC	headless stub
+0xAE5A	UncategorizedCFM	CLASSIC	headless stub
+0xAE5E	UncategorizedCFM	CLASSIC	headless stub
+0xAE8A	UncategorizedCFM	CLASSIC	headless stub
+0xAE8E	UncategorizedCFM	CLASSIC	headless stub
+0xAE92	UncategorizedCFM	CLASSIC	headless stub
+0xAE96	UncategorizedCFM	CLASSIC	headless stub
+0xAE9A	UncategorizedCFM	CLASSIC	headless stub
+0xAE9E	UncategorizedCFM	CLASSIC	headless stub
+0xAEA4	UncategorizedCFM	CLASSIC	headless stub
+0xAEAA	UncategorizedCFM	CLASSIC	headless stub
+0xAFCC	UncategorizedCFM	CLASSIC	headless stub
+0xAFD2	UncategorizedCFM	CLASSIC	headless stub
+0xAFD8	UncategorizedCFM	CLASSIC	headless stub
+0xAFDE	UncategorizedCFM	CLASSIC	headless stub
+0xAFF0	UncategorizedCFM	CLASSIC	headless stub
+0xAFF6	UncategorizedCFM	CLASSIC	headless stub
+0xAFFC	UncategorizedCFM	CLASSIC	headless stub

@@ -1282,6 +1282,59 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
+	/* ---- Batch 8 OS traps (Memory Manager, File System): D0 only ---- */
+	switch (word) {
+		case 0xA036:   /* MoreMasters: allocate more master pointers. */
+		case 0xA040:   /* ReserveMem: reserve memory in heap. */
+		case 0xA04B:   /* SetGrowZone: set grow zone function. */
+		case 0xA254: case 0xA25A: case 0xA260: case 0xA266: case 0xA26C:
+		case 0xA272: case 0xA278: case 0xA27E: case 0xA284: case 0xA28A:
+		case 0xA290: case 0xA296: case 0xA29C: case 0xA2A2: case 0xA2A8:
+		case 0xA2E0: case 0xA322:
+			r->d[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 8 Sound traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA400: case 0xA4EB:
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 8 Toolbox traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA89D:   /* PenPat: set pen pattern. */
+		case 0xA89F:   /* Uncategorized Toolbox trap. */
+		case 0xA8B0:   /* FrameRoundRect: draw rounded rect outline. */
+		case 0xA8E1:   /* InsetRgn: inset a region. */
+		case 0xA904:   /* DrawGrowIcon: draw window grow icon. */
+		case 0xA91D:   /* SizeWindow: change window size. */
+		case 0xA985:   /* Alert: display alert dialog. */
+		case 0xA99B:   /* SetResLoad: set resource load flag. */
+		case 0xA9B9:   /* GetCursor: return cursor handle. */
+		case 0xAA3F:   /* SetEntries: set color table entries. */
+		case 0xAA46:   /* GetNewCWindow: create color window. */
+		case 0xAA52:   /* HighLevelFSDispatch: HFS dispatch. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 8 CFM traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xAAF1: case 0xAC4A: case 0xAE4A: case 0xAE4E: case 0xAE52:
+		case 0xAE56: case 0xAE5A: case 0xAE5E: case 0xAE8A: case 0xAE8E:
+		case 0xAE92: case 0xAE96: case 0xAE9A: case 0xAE9E: case 0xAEA4:
+		case 0xAEAA: case 0xAFCC: case 0xAFD2: case 0xAFD8: case 0xAFDE:
+		case 0xAFF0: case 0xAFF6: case 0xAFFC:
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+
 	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
 	   via guest_call). */
 	switch (word) {
