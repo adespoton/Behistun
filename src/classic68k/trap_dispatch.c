@@ -1450,7 +1450,14 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		case 0xA02C:   /* InitApplZone: init application zone (no-op). */
 			classic_LMSetMemErr(0);
 			return 0;
-		case 0xA049: case 0xA04A:
+		case 0xA049:   /* HPurge: purge handle (A0=handle). No-op for non-purgeable model. */
+			classic_LMSetMemErr(0);
+			r->d[0] = 0;
+			return 0;
+		case 0xA04A:   /* HNoPurge: make handle unpurgeable (A0=handle). No-op. */
+			classic_LMSetMemErr(0);
+			r->d[0] = 0;
+			return 0;
 		case 0xA128: case 0xA140:
 			r->d[0] = 0;
 			return 0;

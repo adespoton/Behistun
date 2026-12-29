@@ -527,7 +527,7 @@
 0xA116	UncategorizedOS	CLASSIC	headless stub
 0xA11A	GetZone	CLASSIC	return current zone pointer in A0
 0xA11D	MaxMem	CLASSIC	return max contiguous free block
-0xA126	UncategorizedOS	CLASSIC	headless stub
+0xA126	HandleZone	CLASSIC	return zone containing handle (A0=handle)
 0xA12A	UncategorizedOS	CLASSIC	headless stub
 0xA12E	UncategorizedOS	CLASSIC	headless stub
 0xA132	UncategorizedOS	CLASSIC	headless stub
@@ -716,8 +716,8 @@
 0xA002	UncategorizedOS	CLASSIC	headless stub
 0xA013	UncategorizedOS	CLASSIC	headless stub
 0xA02C	InitApplZone	CLASSIC	init application zone (no-op)
-0xA049	UncategorizedOS	CLASSIC	headless stub
-0xA04A	UncategorizedOS	CLASSIC	headless stub
+0xA049	HPurge	CLASSIC	purge handle (no-op for non-purgeable model)
+0xA04A	HNoPurge	CLASSIC	make handle unpurgeable (no-op)
 0xA128	UncategorizedOS	CLASSIC	headless stub
 0xA140	UncategorizedOS	CLASSIC	headless stub
 0xA669	UncategorizedToolbox	CLASSIC	headless stub
