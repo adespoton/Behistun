@@ -443,6 +443,12 @@
 0xA0FE	GetScrap		CLASSIC	return scrap handle (headless stub)
 0xA0FF	PutScrap		CLASSIC	write data to scrap (headless stub)
 
+# OS Utilities & Core Stubs
+0xA055	Munger		CLASSIC	string/block search and replace (headless stub)
+0xA97C	NGetTrapAddress	CLASSIC	get trap address (headless stub)
+0xA991	TEInit		CLASSIC	initialize TextEdit (headless stub)
+0xA9C8	Pack3		CLASSIC	SANE arithmetic package 3 (headless stub)
+
 # Notification Manager (CLASSIC: headless stubs)
 0xA870	NMInstall		CLASSIC	install notification (headless stub)
 0xA871	NMRemove		CLASSIC	remove notification (headless stub)
