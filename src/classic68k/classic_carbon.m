@@ -400,6 +400,53 @@ int classic_carbon_menu_append(int16_t menu_id, const char *title) {
 	return 0;
 }
 
+int classic_carbon_menu_enable(int16_t menu_id, int16_t item, int enable) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_menu_slot_by_id(menu_id);
+	if (slot < 0) return -1;
+	NSMenu *menu = g_carbon_menus[slot].ns_menu;
+	if (!menu) return -1;
+	/* Enable/disable all items (no per-item tracking yet) */
+	for (NSMenuItem *mi in [menu itemArray]) {
+		[mi setEnabled:enable != 0];
+	}
+	return 0;
+}
+
+int classic_carbon_menu_check(int16_t menu_id, int16_t item, int check) {
+	if (!g_carbon_inited) return -1;
+	(void)item;
+	int slot = carbon_menu_slot_by_id(menu_id);
+	if (slot < 0) return -1;
+	NSMenu *menu = g_carbon_menus[slot].ns_menu;
+	if (!menu) return -1;
+	/* Toggle checkmark on first item (no per-item tracking yet) */
+	for (NSMenuItem *mi in [menu itemArray]) {
+		[mi setState:check != 0 ? NSControlStateValueOn : NSControlStateValueOff];
+		break;
+	}
+	return 0;
+}
+
+int classic_carbon_menu_get_handle(int16_t menu_id, uint32_t *handle_out) {
+	if (!g_carbon_inited || !handle_out) return -1;
+	int slot = carbon_menu_slot_by_id(menu_id);
+	if (slot < 0) return -1;
+	/* Return a synthetic handle based on slot index */
+	*handle_out = (uint32_t)(slot + 1) * 0x1000u;
+	return 0;
+}
+
+int classic_carbon_menu_calc_size(int16_t menu_id) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_menu_slot_by_id(menu_id);
+	if (slot < 0) return -1;
+	NSMenu *menu = g_carbon_menus[slot].ns_menu;
+	if (!menu) return -1;
+	/* Return number of items as a pseudo-size */
+	return (int)[menu itemArray].count;
+}
+
 int classic_carbon_set_menubar(uint32_t menu_bar_ptr) {
 	/* menu_bar_ptr points to a 'MBAR' resource: count (word) followed by
 	   menu resource IDs (words). */

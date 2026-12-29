@@ -731,7 +731,7 @@
 0xA8DD	UncategorizedToolbox	CLASSIC	headless stub
 0xA924	UncategorizedToolbox	CLASSIC	headless stub
 0xA92B	UncategorizedToolbox	CLASSIC	headless stub
-0xA940	UncategorizedToolbox	CLASSIC	headless stub
+0xA940	SetItemIcon	CLASSIC	set menu item icon (no-op)
 0xA963	UncategorizedToolbox	CLASSIC	headless stub
 0xA976	UncategorizedToolbox	CLASSIC	headless stub
 0xA986	UncategorizedToolbox	CLASSIC	headless stub
@@ -1203,6 +1203,11 @@
 0xA70A	UncategorizedToolbox	CLASSIC	headless stub
 0xA9C2	SystemEdit	CLASSIC	system edit command (Dialog Manager)
 0xA9D9	TEDeactivate	CLASSIC	deactivate text edit record (TextEdit)
+
+# Menu Manager traps (CLASSIC: Carbon front end)
+0xA939	EnableItem	CLASSIC	enable menu item (Carbon menu)
+0xA93A	DisableItem	CLASSIC	disable menu item (Carbon menu)
+0xA940	SetItemIcon	CLASSIC	set menu item icon (no-op)
 0xAB46	UncategorizedCFM	CLASSIC	headless stub
 0xAE3A	UncategorizedCFM	CLASSIC	headless stub
 0xAF94	UncategorizedCFM	CLASSIC	headless stub

@@ -66,6 +66,18 @@ int classic_carbon_menu_dispose(int16_t menu_id);
 /* Append an item to a Carbon menu by menu ID.  Returns 0 on success. */
 int classic_carbon_menu_append(int16_t menu_id, const char *title);
 
+/* Enable/disable a menu item. */
+int classic_carbon_menu_enable(int16_t menu_id, int16_t item, int enable);
+
+/* Check/uncheck a menu item. */
+int classic_carbon_menu_check(int16_t menu_id, int16_t item, int check);
+
+/* Get menu handle by menu ID. */
+int classic_carbon_menu_get_handle(int16_t menu_id, uint32_t *handle_out);
+
+/* Calculate menu size. */
+int classic_carbon_menu_calc_size(int16_t menu_id);
+
 /* Set the menu bar from a list of menu resource IDs. */
 int classic_carbon_set_menubar(uint32_t menu_bar_ptr);
 
