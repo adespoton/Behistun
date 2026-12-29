@@ -456,7 +456,7 @@
 # OS Utilities & Core Stubs
 0xA055	Munger		CLASSIC	string/block search and replace (headless stub)
 0xA97C	NGetTrapAddress	CLASSIC	get trap address (headless stub)
-0xA991	TEInit		CLASSIC	initialize TextEdit (headless stub)
+0xA991	TEInit		CLASSIC	initialize TextEdit (headless stub - returns noErr)
 0xA9C8	Pack3		CLASSIC	SANE arithmetic package 3 (headless stub)
 
 # Notification Manager (CLASSIC: headless stubs)
@@ -1202,7 +1202,17 @@
 0xA706	UncategorizedToolbox	CLASSIC	headless stub
 0xA70A	UncategorizedToolbox	CLASSIC	headless stub
 0xA9C2	SystemEdit	CLASSIC	system edit command (Dialog Manager)
-0xA9D9	TEDeactivate	CLASSIC	deactivate text edit record (TextEdit)
+0xA9D9	TEActivate	CLASSIC	activate text edit record (headless stub)
+0xA9DA	TEDeactivate	CLASSIC	deactivate text edit record (headless stub)
+0xA9D2	TENew	CLASSIC	create text edit record (headless stub)
+0xA9D3	TEDispose	CLASSIC	dispose text edit record (headless stub)
+0xA9D4	TESetText	CLASSIC	set text edit record text (headless stub)
+0xA9D5	TEGetText	CLASSIC	get text edit record text (headless stub)
+0xA9D6	TEIdle	CLASSIC	blink text edit caret (headless stub)
+0xA9D7	TEKey	CLASSIC	handle key in text edit record (headless stub)
+0xA9D8	TEClick	CLASSIC	handle click in text edit record (headless stub)
+0xA9DB	TESetSelect	CLASSIC	set text edit selection (headless stub)
+0xA9DC	TECalText	CLASSIC	recalculate text edit line breaks (headless stub)
 
 # Menu Manager traps (CLASSIC: Carbon front end)
 0xA939	EnableItem	CLASSIC	enable menu item (Carbon menu)

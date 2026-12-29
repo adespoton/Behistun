@@ -2611,8 +2611,13 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA234:   /* ReserveMemSys: reserves memory in system heap. */
 	case 0xA055:   /* Munger: string/block search and replace. */
 	case 0xA97C:   /* NGetTrapAddress: get trap address. */
-	case 0xA991:   /* TEInit: initialize TextEdit. */
 	case 0xA9C8:   /* Pack3: SANE arithmetic package 3. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA991:   /* TEInit: initialize TextEdit.
+	               Initialize the TextEdit system. No-op in headless mode
+	               but returns noErr so apps can proceed. */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
