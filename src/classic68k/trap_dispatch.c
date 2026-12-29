@@ -1505,6 +1505,22 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 			return 0;
 		}
 
+	/* ---- Batch 12 OS traps: D0 only ---- */
+	switch (word) {
+		/* No new OS traps in Batch 12 */
+		}
+
+	/* ---- Batch 12 Toolbox traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA95F:   /* Uncategorized Toolbox trap. */
+		case 0xA97D:   /* NewDialog: create dialog from template. */
+		case 0xA98E:   /* Uncategorized Toolbox trap. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+
 
 
 

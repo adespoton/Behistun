@@ -1183,5 +1183,11 @@
 0xA500	UncategorizedSound	CLASSIC	headless stub
 0xA647	UncategorizedSound	CLASSIC	headless stub
 0xA886	TextWidth	CLASSIC	measures text width (QuickDraw)
+
+# Newly discovered traps from Batch 12 survey (apps 3130-3630) (CLASSIC: headless stubs)
+0xA88F	OSDispatch	DARLING	Process Manager dispatch trap (forwarded via Component Manager guest_call)
+0xA95F	UncategorizedToolbox	CLASSIC	headless stub
+0xA97D	NewDialog	CLASSIC	create dialog from template (Dialog Manager)
+0xA98E	UncategorizedToolbox	CLASSIC	headless stub
 0xAFE4	UncategorizedCFM	CLASSIC	headless stub
 0xAFEA	UncategorizedCFM	CLASSIC	headless stub
