@@ -1334,6 +1334,36 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 			return 0;
 		}
 
+	/* ---- Batch 9 OS traps: D0 only ---- */
+	switch (word) {
+		case 0xA01B:   /* Uncategorized OS trap. */
+		case 0xA3F8: case 0xA3FC:
+		case 0xA404: case 0xA408: case 0xA40C: case 0xA410: case 0xA414:
+		case 0xA418: case 0xA41C: case 0xA420: case 0xA424: case 0xA428:
+		case 0xA42C: case 0xA430: case 0xA434: case 0xA438: case 0xA440:
+		case 0xA55E: case 0xA562: case 0xA566: case 0xA56A: case 0xA56E:
+		case 0xA5E6: case 0xA5EA: case 0xA5EE: case 0xA5F2: case 0xA5F6:
+		case 0xA5FA: case 0xA646:
+			r->d[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 9 Toolbox traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA8B5:   /* ScriptUtil: Text Utilities script dispatch. */
+		case 0xA8D7:   /* BitMapToRegion: convert bitmap to region. */
+		case 0xA900:   /* GetFontNum: get font number by name. */
+		case 0xA917:   /* GetWRefCon: get window refcon. */
+		case 0xA978:   /* Uncategorized Toolbox trap. */
+		case 0xA9FC:   /* Uncategorized Toolbox trap. */
+		case 0xAA2A:   /* GetMainDevice: get main graphics device. */
+		case 0xAA68:   /* GetStdFilterProc: get standard dialog filter proc. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+
 
 	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
 	   via guest_call). */

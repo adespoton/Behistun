@@ -671,3 +671,43 @@
 0xAFF0	UncategorizedCFM	CLASSIC	headless stub
 0xAFF6	UncategorizedCFM	CLASSIC	headless stub
 0xAFFC	UncategorizedCFM	CLASSIC	headless stub
+
+# Newly discovered traps from Batch 9 survey (apps 1630-2130) (CLASSIC: headless stubs)
+0xA01B	UncategorizedOS	CLASSIC	headless stub
+0xA3F8	UncategorizedOS	CLASSIC	headless stub
+0xA3FC	UncategorizedOS	CLASSIC	headless stub
+0xA404	UncategorizedSound	CLASSIC	headless stub
+0xA408	UncategorizedSound	CLASSIC	headless stub
+0xA40C	UncategorizedSound	CLASSIC	headless stub
+0xA410	UncategorizedSound	CLASSIC	headless stub
+0xA414	UncategorizedSound	CLASSIC	headless stub
+0xA418	UncategorizedSound	CLASSIC	headless stub
+0xA41C	UncategorizedSound	CLASSIC	headless stub
+0xA420	UncategorizedSound	CLASSIC	headless stub
+0xA424	UncategorizedSound	CLASSIC	headless stub
+0xA428	UncategorizedSound	CLASSIC	headless stub
+0xA42C	UncategorizedSound	CLASSIC	headless stub
+0xA430	UncategorizedSound	CLASSIC	headless stub
+0xA434	UncategorizedSound	CLASSIC	headless stub
+0xA438	UncategorizedSound	CLASSIC	headless stub
+0xA440	UncategorizedSound	CLASSIC	headless stub
+0xA55E	UncategorizedSound	CLASSIC	headless stub
+0xA562	UncategorizedSound	CLASSIC	headless stub
+0xA566	UncategorizedSound	CLASSIC	headless stub
+0xA56A	UncategorizedSound	CLASSIC	headless stub
+0xA56E	UncategorizedSound	CLASSIC	headless stub
+0xA5E6	UncategorizedSound	CLASSIC	headless stub
+0xA5EA	UncategorizedSound	CLASSIC	headless stub
+0xA5EE	UncategorizedSound	CLASSIC	headless stub
+0xA5F2	UncategorizedSound	CLASSIC	headless stub
+0xA5F6	UncategorizedSound	CLASSIC	headless stub
+0xA5FA	UncategorizedSound	CLASSIC	headless stub
+0xA646	UncategorizedSound	CLASSIC	headless stub
+0xA8B5	ScriptUtil	CLASSIC	Text Utilities script dispatch (headless stub)
+0xA8D7	BitMapToRegion	CLASSIC	converts bitmap to region (QuickDraw)
+0xA900	GetFontNum	CLASSIC	gets font number by name (Font Manager)
+0xA917	GetWRefCon	CLASSIC	gets window refcon (Window Manager)
+0xA978	UncategorizedToolbox	CLASSIC	headless stub
+0xA9FC	UncategorizedToolbox	CLASSIC	headless stub
+0xAA2A	GetMainDevice	CLASSIC	gets main graphics device (QuickDraw)
+0xAA68	GetStdFilterProc	CLASSIC	gets standard dialog filter proc (Dialog Manager)
