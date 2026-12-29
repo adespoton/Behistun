@@ -122,6 +122,7 @@ against these sources when adding new traps to `traps.tsv`.
 | Darling | https://github.com/darlinghq/darling.git | GPL-3.0-only | trap-status.tsv for trap names/statuses; trap implementations as reference only (NOT copied) |
 | Classetta-weekly | https://github.com/adespoton/Classetta-weekly.git | Unknown | macrt/m68k/trapdefs.py for trap names and register signatures |
 | Systemless | https://github.com/benletchford/systemless.git | Unknown | Runtime behavior patterns; trap dispatch logging format; headless test assertions |
+| SuperMario | https://github.com/elliotnunn/supermario | Unknown | Classic Mac 68k emulator, trap implementation patterns (not copied) |
 
 ## Systemless reference (macOS classic runtime, not copied)
 

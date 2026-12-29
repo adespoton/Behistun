@@ -445,44 +445,123 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA804:   /* Random: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA805:   /* AddPt: headless stub. */
+	case 0xA805:   /* AddPt: A0=pt1, A1=pt2. Add pt2 to pt1. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4)) {
+			int16_t v1 = ld16(r->a[0]), h1 = ld16(r->a[0] + 2);
+			int16_t v2 = ld16(r->a[1]), h2 = ld16(r->a[1] + 2);
+			st16(r->a[0], v1 + v2);
+			st16(r->a[0] + 2, h1 + h2);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA806:   /* SubPt: headless stub. */
+	case 0xA806:   /* SubPt: A0=pt1, A1=pt2. Subtract pt2 from pt1. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4)) {
+			int16_t v1 = ld16(r->a[0]), h1 = ld16(r->a[0] + 2);
+			int16_t v2 = ld16(r->a[1]), h2 = ld16(r->a[1] + 2);
+			st16(r->a[0], v1 - v2);
+			st16(r->a[0] + 2, h1 - h2);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA807:   /* DeltaPoint: headless stub. */
+	case 0xA807:   /* DeltaPoint: A0=pt1, A1=pt2. D0 = pt2 - pt1. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4)) {
+			int16_t v1 = ld16(r->a[0]), h1 = ld16(r->a[0] + 2);
+			int16_t v2 = ld16(r->a[1]), h2 = ld16(r->a[1] + 2);
+			r->d[0] = ((uint32_t)(int16_t)(v2 - v1) << 16) | (uint32_t)(int16_t)(h2 - h1);
+		} else {
+			r->d[0] = 0;
+		}
+		return 0;
+	case 0xA808:   /* SetPt: A0=pt, D0=v, D1=h. Set point to (v, h). */
+		if (r->a[0] && mem_mapped(r->a[0], 4)) {
+			st16(r->a[0], (int16_t)(r->d[0] >> 16));
+			st16(r->a[0] + 2, (int16_t)(r->d[0] & 0xFFFF));
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA808:   /* SetPt: headless stub. */
-		r->d[0] = 0;
-		return 0;
-	case 0xA809:   /* EqualPt: headless stub. */
-		r->d[0] = 0;
+	case 0xA809:   /* EqualPt: A0=pt1, A1=pt2. D0 = 1 if points equal. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4)) {
+			int16_t v1 = ld16(r->a[0]), h1 = ld16(r->a[0] + 2);
+			int16_t v2 = ld16(r->a[1]), h2 = ld16(r->a[1] + 2);
+			r->d[0] = (v1 == v2 && h1 == h2) ? 1 : 0;
+		} else {
+			r->d[0] = 0;
+		}
 		return 0;
 	case 0xA80A:   /* SetRect: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA80B:   /* OffsetRect: headless stub. */
+	case 0xA80B:   /* OffsetRect: A0=rect, D0=dh, D1=dv. Offset rect. */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			int16_t left = ld16(r->a[0]);
+			int16_t top = ld16(r->a[0] + 2);
+			int16_t right = ld16(r->a[0] + 4);
+			int16_t bottom = ld16(r->a[0] + 6);
+			left += (int16_t)r->d[0];
+			top += (int16_t)r->d[1];
+			right += (int16_t)r->d[0];
+			bottom += (int16_t)r->d[1];
+			st16(r->a[0], left);
+			st16(r->a[0] + 2, top);
+			st16(r->a[0] + 4, right);
+			st16(r->a[0] + 6, bottom);
+		}
 		r->d[0] = 0;
 		return 0;
 	case 0xA80C:   /* InsetRect: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA80D:   /* SectRect: headless stub. */
+	case 0xA80D:   /* UnionRect: A0=rect1, A1=rect2, D0=result rect. */
+		if (r->a[0] && r->a[1] && r->d[0] && mem_mapped(r->a[0], 8) && mem_mapped(r->a[1], 8) && mem_mapped(r->d[0], 8)) {
+			int16_t l1 = ld16(r->a[0]), t1 = ld16(r->a[0] + 2), r1 = ld16(r->a[0] + 4), b1 = ld16(r->a[0] + 6);
+			int16_t l2 = ld16(r->a[1]), t2 = ld16(r->a[1] + 2), r2 = ld16(r->a[1] + 4), b2 = ld16(r->a[1] + 6);
+			int16_t nl = l1 < l2 ? l1 : l2;
+			int16_t nt = t1 < t2 ? t1 : t2;
+			int16_t nr = r1 > r2 ? r1 : r2;
+			int16_t nb = b1 > b2 ? b1 : b2;
+			st16(r->d[0], nl);
+			st16(r->d[0] + 2, nt);
+			st16(r->d[0] + 4, nr);
+			st16(r->d[0] + 6, nb);
+		}
 		r->d[0] = 0;
+		r->a[0] = 0;
 		return 0;
 	case 0xA80E:   /* UnionRect: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA80F:   /* EqualRect: headless stub. */
-		r->d[0] = 0;
+	case 0xA80F:   /* EqualRect: A0=rect1, A1=rect2. D0 = 1 if equal. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 8) && mem_mapped(r->a[1], 8)) {
+			int16_t l1 = ld16(r->a[0]), t1 = ld16(r->a[0] + 2), r1 = ld16(r->a[0] + 4), b1 = ld16(r->a[0] + 6);
+			int16_t l2 = ld16(r->a[1]), t2 = ld16(r->a[1] + 2), r2 = ld16(r->a[1] + 4), b2 = ld16(r->a[1] + 6);
+			r->d[0] = (l1 == l2 && t1 == t2 && r1 == r2 && b1 == b2) ? 1 : 0;
+		} else {
+			r->d[0] = 0;
+		}
 		return 0;
-	case 0xA810:   /* EmptyRect: headless stub. */
-		r->d[0] = 0;
+	case 0xA810:   /* EmptyRect: A0=rect. D0 = 1 if empty. */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			int16_t left = ld16(r->a[0]);
+			int16_t top = ld16(r->a[0] + 2);
+			int16_t right = ld16(r->a[0] + 4);
+			int16_t bottom = ld16(r->a[0] + 6);
+			r->d[0] = (left >= right || top >= bottom) ? 1 : 0;
+		} else {
+			r->d[0] = 0;
+		}
 		return 0;
-	case 0xA811:   /* PtInRect: headless stub. */
-		r->d[0] = 0;
+	case 0xA811:   /* PtInRect: A0=pt, A1=rect. D0 = 1 if pt in rect. */
+		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 8)) {
+			int16_t v = ld16(r->a[0]);
+			int16_t h = ld16(r->a[0] + 2);
+			int16_t left = ld16(r->a[1]);
+			int16_t top = ld16(r->a[1] + 2);
+			int16_t right = ld16(r->a[1] + 4);
+			int16_t bottom = ld16(r->a[1] + 6);
+			r->d[0] = (v >= top && v < bottom && h >= left && h < right) ? 1 : 0;
+		} else {
+			r->d[0] = 0;
+		}
 		return 0;
 	case 0xA812:   /* NewRgn: headless stub. */
 		r->d[0] = 0;
@@ -563,8 +642,21 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA82B:   /* ScalePt: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA82C:   /* Pt2Rect: headless stub. */
+	case 0xA82C:   /* Pt2Rect: A0=pt1, A1=pt2, D0=result rect. */
+		if (r->a[0] && r->a[1] && r->d[0] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4) && mem_mapped(r->d[0], 8)) {
+			int16_t v1 = ld16(r->a[0]), h1 = ld16(r->a[0] + 2);
+			int16_t v2 = ld16(r->a[1]), h2 = ld16(r->a[1] + 2);
+			int16_t nl = v1 < v2 ? v1 : v2;
+			int16_t nt = h1 < h2 ? h1 : h2;
+			int16_t nr = v1 > v2 ? v1 : v2;
+			int16_t nb = h1 > h2 ? h1 : h2;
+			st16(r->d[0], nl);
+			st16(r->d[0] + 2, nt);
+			st16(r->d[0] + 4, nr);
+			st16(r->d[0] + 6, nb);
+		}
 		r->d[0] = 0;
+		r->a[0] = 0;
 		return 0;
 	case 0xA82D:   /* PtToAngle: headless stub. */
 		r->d[0] = 0;
