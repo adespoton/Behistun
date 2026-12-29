@@ -78,6 +78,42 @@ void classic_carbon_quit_reset(void);
 /* Handle a key event from Carbon: return 1 if Command-Q, 0 otherwise. */
 int classic_carbon_key_down(uint32_t modifiers, uint32_t key_code);
 
+/* ---- Dialog Manager (Carbon front end) ---- */
+
+/* Create a Carbon window for a classic dialog.  Maps the guest dialog
+   pointer to a Carbon WindowRef.  Returns 0 on success. */
+int classic_carbon_dialog_create(uint32_t guest_dialog_ptr,
+                                 const char *title,
+                                 int16_t top, int16_t left,
+                                 int16_t bottom, int16_t right,
+                                 int visible);
+
+/* Show/hide a Carbon dialog window for a guest dialog pointer. */
+int classic_carbon_dialog_show(uint32_t guest_dialog_ptr);
+int classic_carbon_dialog_hide(uint32_t guest_dialog_ptr);
+
+/* Close and dispose a Carbon dialog window for a guest dialog pointer. */
+int classic_carbon_dialog_close(uint32_t guest_dialog_ptr);
+
+/* Run a modal dialog event loop.  A0 = dialog pointer, D0 = item hit.
+   Returns 0 on success. */
+int classic_carbon_modal_dialog(uint32_t guest_dialog_ptr, uint16_t *item_out);
+
+/* Handle dialog mouse/key events.  D0 = event mask, A0 = event record,
+   D1 = item hit (output).  Returns 0 on success. */
+int classic_carbon_dialog_select(uint32_t guest_event_ptr,
+                                 uint32_t *d0_out,
+                                 uint32_t *a0_out,
+                                 uint16_t *item_out);
+
+/* Find dialog item for an event.  A0 = dialog pointer, D0 = event.
+   D1 = item number (output), A1 = item handle (output).
+   Returns 0 on success. */
+int classic_carbon_find_dialog_item(uint32_t guest_dialog_ptr,
+                                    uint16_t event,
+                                    uint16_t *item_out,
+                                    uint32_t *item_handle_out);
+
 #ifdef __cplusplus
 }
 #endif

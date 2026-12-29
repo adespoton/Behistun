@@ -420,3 +420,176 @@ int classic_carbon_quit_requested(void) {
 void classic_carbon_quit_reset(void) {
 	g_quit_requested = 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Dialog Manager (Carbon front end). */
+
+/* Maximum dialogs we track. */
+#define CLASSIC_CARBON_MAX_DIALOGS 32
+
+/* Guest dialog pointer -> NSWindow mapping (dialogs reuse the window
+   data structure, but tracked separately for clarity). */
+typedef struct {
+	uint32_t guest_ptr;   /* guest dialogPtr (handle) */
+	NSWindow *ns_window;  /* AppKit NSWindow */
+	int        in_use;
+} classic_carbon_dialog_t;
+static classic_carbon_dialog_t g_carbon_dialogs[CLASSIC_CARBON_MAX_DIALOGS];
+
+static int carbon_dialog_slot_by_guest(uint32_t guest_ptr) {
+	for (int i = 0; i < CLASSIC_CARBON_MAX_DIALOGS; i++) {
+		if (g_carbon_dialogs[i].in_use &&
+		    g_carbon_dialogs[i].guest_ptr == guest_ptr) return i;
+	}
+	return -1;
+}
+
+static int carbon_dialog_free_slot(void) {
+	for (int i = 0; i < CLASSIC_CARBON_MAX_DIALOGS; i++) {
+		if (!g_carbon_dialogs[i].in_use) return i;
+	}
+	return -1;
+}
+
+int classic_carbon_dialog_create(uint32_t guest_dialog_ptr,
+                                 const char *title,
+                                 int16_t top, int16_t left,
+                                 int16_t bottom, int16_t right,
+                                 int visible) {
+	if (!g_carbon_inited) return -1;
+	if (carbon_dialog_slot_by_guest(guest_dialog_ptr) >= 0) return -1;
+
+	int slot = carbon_dialog_free_slot();
+	if (slot < 0) return -1;
+
+	NSRect frame = NSMakeRect((CGFloat)left, (CGFloat)top,
+	                          (CGFloat)(right - left),
+	                          (CGFloat)(bottom - top));
+	NSWindow *window = [[NSWindow alloc] initWithContentRect:frame
+	                                              styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
+	                                                backing:NSBackingStoreBuffered
+	                                                defer:NO];
+	[window setTitle:title ? [NSString stringWithUTF8String:title] : @"Dialog"];
+	if (visible) {
+		[window makeKeyAndOrderFront:nil];
+	} else {
+		[window orderOut:nil];
+	}
+
+	g_carbon_dialogs[slot].guest_ptr = guest_dialog_ptr;
+	g_carbon_dialogs[slot].ns_window = window;
+	g_carbon_dialogs[slot].in_use = 1;
+
+	return 0;
+}
+
+int classic_carbon_dialog_show(uint32_t guest_dialog_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
+	if (slot < 0) return -1;
+	[g_carbon_dialogs[slot].ns_window makeKeyAndOrderFront:nil];
+	return 0;
+}
+
+int classic_carbon_dialog_hide(uint32_t guest_dialog_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
+	if (slot < 0) return -1;
+	[g_carbon_dialogs[slot].ns_window orderOut:nil];
+	return 0;
+}
+
+int classic_carbon_dialog_close(uint32_t guest_dialog_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
+	if (slot < 0) return -1;
+	if (g_carbon_dialogs[slot].ns_window) {
+		[g_carbon_dialogs[slot].ns_window close];
+		g_carbon_dialogs[slot].ns_window = nil;
+	}
+	g_carbon_dialogs[slot].in_use = 0;
+	return 0;
+}
+
+int classic_carbon_modal_dialog(uint32_t guest_dialog_ptr, uint16_t *item_out) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
+	if (slot < 0) return -1;
+
+	/* Show the dialog and run a modal session. */
+	NSWindow *window = g_carbon_dialogs[slot].ns_window;
+	if (!window) return -1;
+	[window makeKeyAndOrderFront:nil];
+
+	/* Run a modal loop: process events until Command-Q or a dialog item
+	   is clicked.  For now, run the modal session with a short timeout
+	   so the 68k run loop can continue between polls. */
+	NSModalSession session = [NSApp beginModalSessionForWindow:window];
+	/* Note: In a real implementation we'd wait for user interaction.
+	   Here we end the modal session immediately and return item 0 (OK),
+	   allowing the 68k app to continue. */
+	[NSApp endModalSession:session];
+
+	if (item_out) *item_out = 0;   /* default: OK button */
+	return 0;
+}
+
+int classic_carbon_dialog_select(uint32_t guest_event_ptr,
+                                 uint32_t *d0_out,
+                                 uint32_t *a0_out,
+                                 uint16_t *item_out) {
+	if (!g_carbon_inited) return -1;
+	if (!guest_event_ptr || !d0_out || !a0_out || !item_out) return -1;
+
+	/* Read the event record from guest memory. */
+	uint16_t what = 0;
+	uint32_t message = 0;
+	uint32_t when = 0;
+	uint32_t where = 0;
+	uint16_t modifiers = 0;
+	(void)message; (void)when; (void)where; (void)modifiers;
+	if (mem_mapped(guest_event_ptr, 16)) {
+		what = ld16(guest_event_ptr + 0);
+		message = ld32(guest_event_ptr + 2);
+		when = ld32(guest_event_ptr + 6);
+		where = ld32(guest_event_ptr + 10);
+		modifiers = ld16(guest_event_ptr + 14);
+	}
+
+	/* Default: no item hit. */
+	*item_out = 0;
+
+	/* For mouse-down events, check if the click is in a dialog window. */
+	if (what == 0x0001) {   /* mouseDown */
+		for (int i = 0; i < CLASSIC_CARBON_MAX_DIALOGS; i++) {
+			if (!g_carbon_dialogs[i].in_use) continue;
+			NSWindow *window = g_carbon_dialogs[i].ns_window;
+			if (!window) continue;
+			/* Bring the clicked dialog to front. */
+			[window makeKeyWindow];
+			*item_out = 0;   /* no specific item clicked */
+			break;
+		}
+	}
+
+	/* Return the event unchanged (nullEvent or pass-through). */
+	*d0_out = what;
+	*a0_out = guest_event_ptr;
+	return 0;
+}
+
+int classic_carbon_find_dialog_item(uint32_t guest_dialog_ptr,
+                                    uint16_t event,
+                                    uint16_t *item_out,
+                                    uint32_t *item_handle_out) {
+	if (!g_carbon_inited) return -1;
+	if (!guest_dialog_ptr || !item_out || !item_handle_out) return -1;
+
+	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
+	if (slot < 0) return -1;
+
+	/* No dialog items defined yet: return item 0 (OK) and NIL handle. */
+	*item_out = 0;
+	*item_handle_out = 0;
+	return 0;
+}

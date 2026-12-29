@@ -1057,30 +1057,49 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Dialog Manager traps (CLASSIC: headless stubs plus Carbon front end). */
+	/* Dialog Manager traps (CLASSIC: Carbon front end). */
 	switch (word) {
-	case 0xA980:   /* GetNewDialog: create dialog from template. */
+	case 0xA980:   /* GetNewDialog: create dialog from template (DLOG). */
 	{
 		/* DLOG resource: D0 = dialog ID.  Read the template, create a window. */
 		uint16_t dialog_id = (uint16_t)r->d[0];
-		/* For now, create a simple stub dialog window. */
+		(void)dialog_id;
+		/* Create a simple dialog window via Carbon front end.
+		   We don't have a DLOG template parser yet, so create a default
+		   dialog. */
+		char title_buf[64];
+		snprintf(title_buf, sizeof(title_buf), "Dialog %u", dialog_id);
+		classic_carbon_dialog_create(0,   /* guest dialog ptr (0 = no handle yet) */
+			title_buf, 100, 100, 200, 300, 1);
 		r->d[0] = 0;
-		r->a[0] = 0;   /* return NIL handle (dialog not yet implemented) */
+		r->a[0] = 0;   /* return NIL handle (dialog handle not yet tracked) */
 		return 0;
 	}
 	case 0xA981:   /* NewDialog: create dialog programmatically. */
+	{
+		/* NewDialog: storage, bounds, title, visible, procID, behind, goAwayFlag, refCon, items. */
+		char title_buf[64];
+		snprintf(title_buf, sizeof(title_buf), "Dialog");
+		classic_carbon_dialog_create(0, title_buf, 100, 100, 200, 300, 1);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	}
 	case 0xA982:   /* DisposDialog: dispose a dialog. */
+	{
+		/* A0 = dialog pointer. */
+		if (r->a[0]) {
+			classic_carbon_dialog_close(r->a[0]);
+		}
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	}
 	case 0xA983:   /* DrawDialog: draw a dialog. */
 	{
 		/* DrawDialog: A0 = dialog pointer.  Show the dialog window. */
 		if (r->a[0] != 0) {
-			classic_carbon_window_show(r->a[0]);
+			classic_carbon_dialog_show(r->a[0]);
 		}
 		r->d[0] = 0;
 		r->a[0] = 0;
@@ -1091,17 +1110,35 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	case 0xA9B0:   /* ModalDialog: runs a modal dialog event loop. */
-		r->d[0] = 0;
+	{
+		/* A0 = dialog pointer, D0 = item hit (output). */
+		if (r->a[0]) {
+			uint16_t item = 0;
+			classic_carbon_modal_dialog(r->a[0], &item);
+			r->d[0] = item;
+		} else {
+			r->d[0] = 0;
+		}
 		r->a[0] = 0;
 		return 0;
+	}
 	case 0xA9B1:   /* IsDialogEvent: check if event is for dialog. */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA9B2:   /* DialogSelect: handles dialog mouse/key events. */
-		r->d[0] = 0;
-		r->a[0] = 0;
+	{
+		/* D0 = event mask, A0 = event record, D1 = item hit (output),
+		   A1 = item handle (output). */
+		uint32_t d0 = 0, a0 = 0;
+		uint16_t item = 0;
+		classic_carbon_dialog_select(r->a[0], &d0, &a0, &item);
+		r->d[0] = d0;
+		r->d[1] = item;
+		r->a[0] = a0;
+		r->a[1] = 0;
 		return 0;
+	}
 	case 0xA9B3:   /* EditDialogText: edit dialog text. */
 		r->d[0] = 0;
 		r->a[0] = 0;
@@ -1115,9 +1152,17 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	case 0xA9B7:   /* FindDialogItem: find dialog item for event. */
+	{
+		/* A0 = dialog pointer, D0 = event, D1 = item number (output),
+		   A1 = item handle (output). */
+		uint16_t item = 0;
+		uint32_t item_handle = 0;
+		classic_carbon_find_dialog_item(r->a[0], (uint16_t)r->d[0], &item, &item_handle);
+		r->d[1] = item;
+		r->a[1] = item_handle;
 		r->d[0] = 0;
-		r->a[0] = 0;
 		return 0;
+	}
 	}
 
 	/* Standard File Package traps (CLASSIC: headless stubs). */
