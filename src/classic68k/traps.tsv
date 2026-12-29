@@ -1189,5 +1189,22 @@
 0xA95F	UncategorizedToolbox	CLASSIC	headless stub
 0xA97D	NewDialog	CLASSIC	create dialog from template (Dialog Manager)
 0xA98E	UncategorizedToolbox	CLASSIC	headless stub
+
+# Newly discovered traps from Batch 13 survey (apps 3630-4130) (CLASSIC: headless stubs)
+0xA0EC	UncategorizedOS	CLASSIC	headless stub
+0xA4B6	UncategorizedSound	CLASSIC	headless stub
+0xA506	UncategorizedSound	CLASSIC	headless stub
+0xA50A	UncategorizedSound	CLASSIC	headless stub
+0xA50E	UncategorizedSound	CLASSIC	headless stub
+0xA512	UncategorizedSound	CLASSIC	headless stub
+0xA516	UncategorizedSound	CLASSIC	headless stub
+0xA662	UncategorizedToolbox	CLASSIC	headless stub
+0xA706	UncategorizedToolbox	CLASSIC	headless stub
+0xA70A	UncategorizedToolbox	CLASSIC	headless stub
+0xA9C2	SystemEdit	CLASSIC	system edit command (Dialog Manager)
+0xA9D9	TEDeactivate	CLASSIC	deactivate text edit record (TextEdit)
+0xAB46	UncategorizedCFM	CLASSIC	headless stub
+0xAE3A	UncategorizedCFM	CLASSIC	headless stub
+0xAF94	UncategorizedCFM	CLASSIC	headless stub
 0xAFE4	UncategorizedCFM	CLASSIC	headless stub
 0xAFEA	UncategorizedCFM	CLASSIC	headless stub

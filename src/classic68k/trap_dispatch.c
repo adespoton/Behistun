@@ -1520,6 +1520,49 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 			return 0;
 		}
 
+	/* ---- Batch 13 OS traps: D0 only ---- */
+	switch (word) {
+		case 0xA0EC:   /* Uncategorized OS trap. */
+			r->d[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 13 Sound traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA4B6:   /* Uncategorized Sound trap. */
+		case 0xA506:   /* Uncategorized Sound trap. */
+		case 0xA50A:   /* Uncategorized Sound trap. */
+		case 0xA50E:   /* Uncategorized Sound trap. */
+		case 0xA512:   /* Uncategorized Sound trap. */
+		case 0xA516:   /* Uncategorized Sound trap. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 13 Toolbox traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA662:   /* Uncategorized Toolbox trap. */
+		case 0xA706:   /* Uncategorized Toolbox trap. */
+		case 0xA70A:   /* Uncategorized Toolbox trap. */
+		case 0xA9C2:   /* SystemEdit: system edit command (Dialog Manager). */
+		case 0xA9D9:   /* TEDeactivate: deactivate text edit record (TextEdit). */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 13 CFM traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xAB46:   /* Uncategorized CFM trap. */
+		case 0xAE3A:   /* Uncategorized CFM trap. */
+		case 0xAF94:   /* Uncategorized CFM trap. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+
 
 
 
