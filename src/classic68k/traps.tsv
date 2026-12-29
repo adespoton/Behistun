@@ -411,13 +411,13 @@
 0xA982	DisposDialog	CLASSIC	disposes a dialog (headless stub)
 0xA983	DrawDialog	CLASSIC	draws a dialog (headless stub)
 0xA984	DrawOneDialogItem	CLASSIC	draws one dialog item (headless stub)
-0xA9B0	ModalDialog	TODO	runs a modal dialog event loop
+0xA9B0	ModalDialog	CLASSIC	runs a modal dialog event loop (headless stub)
 0xA9B1	IsDialogEvent	CLASSIC	checks if event is for dialog (headless stub)
-0xA9B2	DialogSelect	TODO	handles dialog mouse/key events
+0xA9B2	DialogSelect	CLASSIC	handles dialog mouse/key events (headless stub)
 0xA9B3	EditDialogText	CLASSIC	edits dialog text (headless stub)
 0xA9B5	GetDialogItem	CLASSIC	returns dialog item (headless stub)
 0xA9B6	SetDialogItem	CLASSIC	sets dialog item (headless stub)
-0xA9B7	FindDialogItem	TODO	finds dialog item for event
+0xA9B7	FindDialogItem	CLASSIC	finds dialog item for event (headless stub)
 
 # Standard File Package (CLASSIC: headless stubs)
 0xA9D0	StandardGetFile	CLASSIC	displays standard open dialog (headless stub)
@@ -436,6 +436,16 @@
 0xA801	SoundDone		CLASSIC	sound done callback (headless stub)
 0xA802	StartSound		CLASSIC	start sound (headless stub)
 0xA803	StopSound		CLASSIC	stop sound (headless stub)
+
+# Uncategorized OS/Toolbox stubs
+0xA01C	SetApplLimit	CLASSIC	set application heap limit (headless stub)
+0xA02D	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA032	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA04C	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA979	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
+0xA97B	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
+0xA992	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
+0xA9CC	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
 
 # Scrap Manager (CLASSIC: headless stubs)
 0xA0FC	ZeroScrap		CLASSIC	initialize scrap (headless stub)

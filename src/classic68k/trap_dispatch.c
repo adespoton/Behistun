@@ -998,7 +998,15 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	case 0xA9B0:   /* ModalDialog: runs a modal dialog event loop. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA9B1:   /* IsDialogEvent: check if event is for dialog. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA9B2:   /* DialogSelect: handles dialog mouse/key events. */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
@@ -1011,6 +1019,10 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	case 0xA9B6:   /* SetDialogItem: set dialog item. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA9B7:   /* FindDialogItem: find dialog item for event. */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
@@ -1167,6 +1179,25 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	case 0xA21F:   /* GetVolInfo: get volume info. */
 		r->d[0] = 0;
+		return 0;
+	}
+
+	/* Uncategorized OS/Toolbox stubs (CLASSIC: headless stubs for traps
+	   discovered during application surveys that are not yet categorized
+	   by manager). */
+	switch (word) {
+	case 0xA01C:   /* SetApplLimit: set application heap limit. */
+	case 0xA02D:   /* Misc Memory Manager trap. */
+	case 0xA032:   /* Misc Memory Manager trap. */
+	case 0xA04C:   /* Misc Memory Manager trap. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA979:   /* Misc Toolbox trap. */
+	case 0xA97B:   /* Misc Toolbox trap. */
+	case 0xA992:   /* Misc Toolbox trap. */
+	case 0xA9CC:   /* Misc Toolbox trap. */
+		r->d[0] = 0;
+		r->a[0] = 0;
 		return 0;
 	}
 
