@@ -110,6 +110,19 @@ Classicus patches (Tiger TruBlueEnvironment/BAL host-callback table, window flus
 - `guest_call(c, fn, n, args)` in `guest.c` is the existing, general-purpose, internal API for synchronously invoking a translated PPC function from native ARM64 code — satisfies the PoC boundary requirement without a new unbounded public interface.
 - No existing docs convention for `docs/classic68k/`; this note creates it.
 
+## External reference repositories (for trap name/implementation reference only)
+
+These repositories were consulted for trap names and implementation patterns.
+**No code was copied** from any of them (Darling is GPL-3.0-only; others have incompatible
+licenses or different architectures). Trap names and statuses were cross-checked
+against these sources when adding new traps to `traps.tsv`.
+
+| Project | URL | License | Usage |
+|---|---|---|---|
+| Darling | https://github.com/darlinghq/darling.git | GPL-3.0-only | trap-status.tsv for trap names/statuses; trap implementations as reference only (NOT copied) |
+| Classetta-weekly | https://github.com/adespoton/Classetta-weekly.git | Unknown | macrt/m68k/trapdefs.py for trap names and register signatures |
+| Systemless | https://github.com/benletchford/systemless.git | Unknown | Runtime behavior patterns; trap dispatch logging format; headless test assertions |
+
 ## Systemless reference (macOS classic runtime, not copied)
 
 Systemless (`/Applications/Systemless.app`, arm64 Mach-O engine at
