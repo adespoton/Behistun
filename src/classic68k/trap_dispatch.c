@@ -968,10 +968,21 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 	case 0xA952:   /* GetNewWindow: D0 = window ID. */
-		/* Not implemented: window template from resource. */
+	{
+		/* GetNewWindow: create a window from a WIND resource template.
+		   Read WIND resource by ID, create window record + Carbon NSWindow. */
+		uint16_t wind_id = (uint16_t)r->d[0];
+		(void)wind_id;
+		/* We don't have a WIND resource parser yet, so create a default
+		   window with standard bounds. */
+		char title_buf[64];
+		snprintf(title_buf, sizeof(title_buf), "Window %u", wind_id);
+		classic_carbon_window_create(0,   /* guest window ptr (0 = no handle yet) */
+			title_buf, 60, 100, 260, 460, 1);
 		r->d[0] = 0;
-		r->a[0] = 0;
+		r->a[0] = 0;   /* return NIL handle (window handle not yet tracked) */
 		return 0;
+	}
 	case 0xA953:   /* GetWTitle: A0 = window, D0 = title. */
 		/* D0 points to the title buffer (caller-supplied). */
 		classic_qd_getwtitle(r->a[0], r->d[0], &r->d[0]);
@@ -1036,25 +1047,180 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Control Manager traps (CLASSIC: headless stubs). */
+	/* Control Manager traps (CLASSIC: Carbon front end). */
 	switch (word) {
 	case 0xA945:   /* GetNewControl: create control from template. */
-	case 0xA946:   /* NewControl: create control programmatically. */
-	case 0xA947:   /* DisposeControl: dispose a control. */
-	case 0xA948:   /* KillControls: dispose all controls. */
-	case 0xA949:   /* ShowControl: show a control. */
-	case 0xA94A:   /* HideControl: hide a control. */
-	case 0xA94B:   /* HiliteControl: highlight/unhighlight a control. */
-	case 0xA954:   /* SetCtlValue: set control value. */
-	case 0xA955:   /* GetCtlValue: return control value. */
-	case 0xA956:   /* SetCtlMin: set control minimum. */
-	case 0xA957:   /* GetCtlMin: return control minimum. */
-	case 0xA958:   /* SetCtlMax: set control maximum. */
-	case 0xA959:   /* GetCtlMax: return control maximum. */
-	case 0xA95C:   /* TrackControl: track mouse in control. */
+	{
+		/* GetNewControl: A0 = control template (CNTL resource), A1 = owning window.
+		   We don't have a CNTL parser yet, so create a default push button. */
+		classic_carbon_control_create(0, "Button", 20, 20, 40, 100, 0);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	}
+	case 0xA946:   /* NewControl: create control programmatically. */
+	{
+		/* NewControl: owning window, bounds rect, title, visible, value, min, max, procID, refCon.
+		   A0 = window, D0 = bounds ptr, D1 = title ptr, D2 = visible, D3 = value,
+		   D4 = min, D5 = max. */
+		char title_buf[64] = {0};
+		if (r->d[1] && mem_mapped(r->d[1], 1)) {
+			uint8_t tlen = ld8(r->d[1]);
+			if (tlen > 255) tlen = 255;
+			if (mem_mapped(r->d[1] + 1, tlen)) {
+				for (uint8_t i = 0; i < tlen; i++)
+					title_buf[i] = (char)ld8(r->d[1] + 1 + i);
+				title_buf[tlen] = '\0';
+			}
+		}
+		int16_t top = 20, left = 20, bottom = 40, right = 100;
+		if (r->d[0] && mem_mapped(r->d[0], 8)) {
+			top = (int16_t)ld16(r->d[0]);
+			left = (int16_t)ld16(r->d[0] + 2);
+			bottom = (int16_t)ld16(r->d[0] + 4);
+			right = (int16_t)ld16(r->d[0] + 6);
+		}
+		int visible = (r->d[2] != 0);
+		int16_t value = (int16_t)r->d[3];
+		int16_t min_val = (int16_t)r->d[4];
+		int16_t max_val = (int16_t)r->d[5];
+		classic_carbon_control_create(0, title_buf[0] ? title_buf : "Control",
+			top, left, bottom, right, 0);
+		if (visible) classic_carbon_control_show(0);
+		classic_carbon_control_set_value(0, value);
+		classic_carbon_control_set_min(0, min_val);
+		classic_carbon_control_set_max(0, max_val);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA947:   /* DisposeControl: dispose a control. */
+	{
+		/* A0 = control handle. */
+		if (r->a[0]) {
+			classic_carbon_control_dispose(r->a[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA948:   /* KillControls: dispose all controls. */
+	{
+		classic_carbon_control_kill_all();
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA949:   /* ShowControl: show a control. */
+	{
+		/* A0 = control handle. */
+		if (r->a[0]) {
+			classic_carbon_control_show(r->a[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA94A:   /* HideControl: hide a control. */
+	{
+		/* A0 = control handle. */
+		if (r->a[0]) {
+			classic_carbon_control_hide(r->a[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA94B:   /* HiliteControl: highlight/unhighlight a control. */
+	{
+		/* A0 = control handle, D0 = hilite state (0 = enabled). */
+		if (r->a[0]) {
+			classic_carbon_control_hilite(r->a[0], (int16_t)r->d[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA954:   /* SetCtlValue: set control value. */
+	{
+		/* A0 = control handle, D0 = new value. */
+		if (r->a[0]) {
+			classic_carbon_control_set_value(r->a[0], (int16_t)r->d[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA955:   /* GetCtlValue: return control value. */
+	{
+		/* A0 = control handle, D0 = value (output). */
+		if (r->a[0]) {
+			int16_t value = 0;
+			classic_carbon_control_get_value(r->a[0], &value);
+			r->d[0] = value;
+		} else {
+			r->d[0] = 0;
+		}
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA956:   /* SetCtlMin: set control minimum. */
+	{
+		/* A0 = control handle, D0 = new minimum. */
+		if (r->a[0]) {
+			classic_carbon_control_set_min(r->a[0], (int16_t)r->d[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA957:   /* GetCtlMin: return control minimum. */
+	{
+		/* A0 = control handle, D0 = minimum (output). */
+		if (r->a[0]) {
+			int16_t min_val = 0;
+			classic_carbon_control_get_min(r->a[0], &min_val);
+			r->d[0] = min_val;
+		} else {
+			r->d[0] = 0;
+		}
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA958:   /* SetCtlMax: set control maximum. */
+	{
+		/* A0 = control handle, D0 = new maximum. */
+		if (r->a[0]) {
+			classic_carbon_control_set_max(r->a[0], (int16_t)r->d[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA959:   /* GetCtlMax: return control maximum. */
+	{
+		/* A0 = control handle, D0 = maximum (output). */
+		if (r->a[0]) {
+			int16_t max_val = 0;
+			classic_carbon_control_get_max(r->a[0], &max_val);
+			r->d[0] = max_val;
+		} else {
+			r->d[0] = 0;
+		}
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA95C:   /* TrackControl: track mouse in control. */
+	{
+		/* A0 = control handle, D0 = start point, D1 = part code (output). */
+		uint16_t part = 0;
+		if (r->a[0]) {
+			classic_carbon_control_track(r->a[0], &part);
+		}
+		r->d[0] = part;
+		r->a[0] = 0;
+		return 0;
+	}
 	}
 
 	/* Dialog Manager traps (CLASSIC: Carbon front end). */

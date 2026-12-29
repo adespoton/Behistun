@@ -114,6 +114,42 @@ int classic_carbon_find_dialog_item(uint32_t guest_dialog_ptr,
                                     uint16_t *item_out,
                                     uint32_t *item_handle_out);
 
+/* ---- Control Manager (Carbon front end) ---- */
+
+/* Create a Carbon control for a classic control.  Maps the guest control
+   handle to an AppKit NSControl.  Returns 0 on success. */
+int classic_carbon_control_create(uint32_t guest_control_ptr,
+                                  const char *title,
+                                  int16_t top, int16_t left,
+                                  int16_t bottom, int16_t right,
+                                  int control_type);
+
+/* Dispose a Carbon control for a guest control handle. */
+int classic_carbon_control_dispose(uint32_t guest_control_ptr);
+
+/* Show/hide a Carbon control for a guest control handle. */
+int classic_carbon_control_show(uint32_t guest_control_ptr);
+int classic_carbon_control_hide(uint32_t guest_control_ptr);
+
+/* Highlight/unhighlight a Carbon control (hilite=0 means enabled). */
+int classic_carbon_control_hilite(uint32_t guest_control_ptr, int16_t hilite);
+
+/* Set/get control value. */
+int classic_carbon_control_set_value(uint32_t guest_control_ptr, int16_t value);
+int classic_carbon_control_get_value(uint32_t guest_control_ptr, int16_t *value_out);
+
+/* Set/get control minimum/maximum. */
+int classic_carbon_control_set_min(uint32_t guest_control_ptr, int16_t min_val);
+int classic_carbon_control_get_min(uint32_t guest_control_ptr, int16_t *min_out);
+int classic_carbon_control_set_max(uint32_t guest_control_ptr, int16_t max_val);
+int classic_carbon_control_get_max(uint32_t guest_control_ptr, int16_t *max_out);
+
+/* Track mouse in control.  Returns part code in *part_out. */
+int classic_carbon_control_track(uint32_t guest_control_ptr, uint16_t *part_out);
+
+/* Dispose all controls. */
+int classic_carbon_control_kill_all(void);
+
 #ifdef __cplusplus
 }
 #endif

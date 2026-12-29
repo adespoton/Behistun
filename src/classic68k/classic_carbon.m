@@ -74,6 +74,17 @@ typedef struct {
 static classic_carbon_menu_t g_carbon_menus[CLASSIC_CARBON_MAX_MENUS];
 static int g_n_carbon_menus = 0;
 
+/* Control handle -> NSControl mapping. */
+typedef struct {
+	uint32_t guest_ptr;   /* guest control handle */
+	NSControl *ns_control; /* AppKit NSControl */
+	int        in_use;
+	int        value;     /* current control value */
+	int        min_val;   /* control minimum */
+	int        max_val;   /* control maximum */
+} classic_carbon_control_t;
+static classic_carbon_control_t g_carbon_controls[CLASSIC_CARBON_MAX_WINDOWS];
+
 /* ------------------------------------------------------------------ */
 /* Helpers. */
 
@@ -103,6 +114,21 @@ static int carbon_menu_slot_by_id(int16_t menu_id) {
 static int carbon_menu_free_slot(void) {
 	for (int i = 0; i < CLASSIC_CARBON_MAX_MENUS; i++) {
 		if (!g_carbon_menus[i].in_use) return i;
+	}
+	return -1;
+}
+
+static int carbon_control_slot_by_guest(uint32_t guest_ptr) {
+	for (int i = 0; i < CLASSIC_CARBON_MAX_WINDOWS; i++) {
+		if (g_carbon_controls[i].in_use &&
+		    g_carbon_controls[i].guest_ptr == guest_ptr) return i;
+	}
+	return -1;
+}
+
+static int carbon_control_free_slot(void) {
+	for (int i = 0; i < CLASSIC_CARBON_MAX_WINDOWS; i++) {
+		if (!g_carbon_controls[i].in_use) return i;
 	}
 	return -1;
 }
@@ -593,3 +619,166 @@ int classic_carbon_find_dialog_item(uint32_t guest_dialog_ptr,
 	*item_handle_out = 0;
 	return 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Control Manager (Carbon front end). */
+
+int classic_carbon_control_create(uint32_t guest_control_ptr,
+                                  const char *title,
+                                  int16_t top, int16_t left,
+                                  int16_t bottom, int16_t right,
+                                  int control_type) {
+	if (!g_carbon_inited) return -1;
+	if (carbon_control_slot_by_guest(guest_control_ptr) >= 0) return -1;
+
+	int slot = carbon_control_free_slot();
+	if (slot < 0) return -1;
+
+	/* Create an NSButton for button/checkbox controls. */
+	NSRect frame = NSMakeRect((CGFloat)left, (CGFloat)top,
+	                          (CGFloat)(right - left),
+	                          (CGFloat)(bottom - top));
+	NSButton *button = [[NSButton alloc] initWithFrame:frame];
+	[button setTitle:title ? [NSString stringWithUTF8String:title] : @"Control"];
+
+	switch (control_type) {
+		case 0:   /* push button */
+			[button setButtonType:NSButtonTypeMomentaryPushIn];
+			break;
+		case 1:   /* checkbox */
+			[button setButtonType:NSButtonTypeSwitch];
+			break;
+		case 2:   /* radio button */
+			[button setButtonType:NSButtonTypeRadio];
+			break;
+		default:
+			[button setButtonType:NSButtonTypeMomentaryPushIn];
+			break;
+	}
+
+	[button setTarget:nil];
+	[button setAction:NULL];
+
+	g_carbon_controls[slot].guest_ptr = guest_control_ptr;
+	g_carbon_controls[slot].ns_control = button;
+	g_carbon_controls[slot].in_use = 1;
+	g_carbon_controls[slot].value = 0;
+	g_carbon_controls[slot].min_val = 0;
+	g_carbon_controls[slot].max_val = 1;
+
+	return 0;
+}
+
+int classic_carbon_control_dispose(uint32_t guest_control_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	if (g_carbon_controls[slot].ns_control) {
+		g_carbon_controls[slot].ns_control = nil;
+	}
+	g_carbon_controls[slot].in_use = 0;
+	return 0;
+}
+
+int classic_carbon_control_show(uint32_t guest_control_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	if (g_carbon_controls[slot].ns_control) {
+		[g_carbon_controls[slot].ns_control setHidden:NO];
+	}
+	return 0;
+}
+
+int classic_carbon_control_hide(uint32_t guest_control_ptr) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	if (g_carbon_controls[slot].ns_control) {
+		[g_carbon_controls[slot].ns_control setHidden:YES];
+	}
+	return 0;
+}
+
+int classic_carbon_control_hilite(uint32_t guest_control_ptr, int16_t hilite) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	if (g_carbon_controls[slot].ns_control) {
+		[g_carbon_controls[slot].ns_control setEnabled:hilite == 0];
+	}
+	return 0;
+}
+
+int classic_carbon_control_set_value(uint32_t guest_control_ptr, int16_t value) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	g_carbon_controls[slot].value = value;
+	return 0;
+}
+
+int classic_carbon_control_get_value(uint32_t guest_control_ptr, int16_t *value_out) {
+	if (!g_carbon_inited) return -1;
+	if (!value_out) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	*value_out = g_carbon_controls[slot].value;
+	return 0;
+}
+
+int classic_carbon_control_set_min(uint32_t guest_control_ptr, int16_t min_val) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	g_carbon_controls[slot].min_val = min_val;
+	return 0;
+}
+
+int classic_carbon_control_get_min(uint32_t guest_control_ptr, int16_t *min_out) {
+	if (!g_carbon_inited) return -1;
+	if (!min_out) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	*min_out = g_carbon_controls[slot].min_val;
+	return 0;
+}
+
+int classic_carbon_control_set_max(uint32_t guest_control_ptr, int16_t max_val) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	g_carbon_controls[slot].max_val = max_val;
+	return 0;
+}
+
+int classic_carbon_control_get_max(uint32_t guest_control_ptr, int16_t *max_out) {
+	if (!g_carbon_inited) return -1;
+	if (!max_out) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	*max_out = g_carbon_controls[slot].max_val;
+	return 0;
+}
+
+int classic_carbon_control_track(uint32_t guest_control_ptr, uint16_t *part_out) {
+	if (!g_carbon_inited) return -1;
+	if (!part_out) return -1;
+	int slot = carbon_control_slot_by_guest(guest_control_ptr);
+	if (slot < 0) return -1;
+	/* For now, return the control's value as the part code. */
+	*part_out = g_carbon_controls[slot].value & 0xFF;
+	return 0;
+}
+
+int classic_carbon_control_kill_all(void) {
+	if (!g_carbon_inited) return -1;
+	for (int i = 0; i < CLASSIC_CARBON_MAX_WINDOWS; i++) {
+		if (g_carbon_controls[i].in_use) {
+			g_carbon_controls[i].ns_control = nil;
+			g_carbon_controls[i].in_use = 0;
+		}
+	}
+	return 0;
+}
+
