@@ -50,10 +50,14 @@ int classic_run(struct classic_launch *l, FILE *err);
 
 void classic_launch_free(struct classic_launch *l);
 
-/* Load a CODE segment by ID (LoadSeg trap handler).  Returns a guest handle
-   address in *handle_out, or -1 if the segment is not found / not supported.
-   The caller sets D0 to the segment ID before calling. */
+/* Load a CODE segment by ID (LoadSeg trap handler).  Returns the segment's
+   guest base address in *handle_out, or -1 if not found / unsupported. */
 int classic_load_seg(struct classic_launch *l, uint16_t seg_id, uint32_t *handle_out);
+
+/* Install CODE 0's jump table below A5 and set up the initial 68k registers
+   so execution starts at the application's first jump-table entry with a
+   return address pointing to an ExitToShell stub.  Returns 0 on success. */
+int classic_boot_code_app(struct classic_launch *l);
 
 #define CLASSIC_EXIT_FAILURE 1
 

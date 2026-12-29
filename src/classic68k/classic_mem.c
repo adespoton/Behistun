@@ -196,6 +196,27 @@ int classic_mem_disposptr(m68k_regs_t *r, uint32_t ptr) {
  *   Output: D0 = 0 (noErr), A0 = handle (master pointer address) or NIL
  *   Error:  D0 = memFullErr (-108)
  */
+int classic_mem_newhandle_direct(uint32_t size, uint32_t *handle_out,
+                                 uint32_t *data_out) {
+	if (!g_mem_inited) return -1;
+	uint32_t master_addr = classic_mem_heap_alloc(4);
+	uint32_t data_addr = classic_mem_heap_alloc(size);
+	if (master_addr == 0 || data_addr == 0) return -1;
+	int idx = classic_mem_alloc_index();
+	if (idx < 0) return -1;
+	if (mem_mapped(master_addr, 4)) st32(master_addr, data_addr);
+	g_allocs[idx].in_use = 1;
+	g_allocs[idx].guest_addr = master_addr;
+	g_allocs[idx].size = size;
+	g_allocs[idx].is_handle = 1;
+	g_allocs[idx].master_addr = master_addr;
+	g_allocs[idx].data_addr = data_addr;
+	g_allocs[idx].flags = 0;
+	if (handle_out) *handle_out = master_addr;
+	if (data_out) *data_out = data_addr;
+	return 0;
+}
+
 int classic_mem_newhandle(m68k_regs_t *r, uint32_t size) {
 	if (!g_mem_inited) { r->d[0] = -108; r->a[0] = 0; return 0; }
 	/* Allocate the master pointer (nonrelocatable). */

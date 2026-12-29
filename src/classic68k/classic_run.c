@@ -265,6 +265,67 @@ void classic_launch_free(struct classic_launch *l) {
 	memset(&l->dispatch, 0, sizeof(l->dispatch));
 }
 
+/* Install CODE 0's jump table below A5 and boot the app through entry 0.
+   CODE 0 layout (relative to code0_at, which points at the 4-byte resource
+   length prefix):
+     +0x00  4 bytes: resource length
+     +0x04  4 bytes: jtoff (offset from +0x04 to end of CODE 0 data)
+     +0x0c  4 bytes: jump table length in bytes (8 bytes per entry)
+     +0x16  jump table: 8-byte entries { MOVE.W #seg,-(SP); _LoadSeg; DC.W off }
+*/
+int classic_boot_code_app(struct classic_launch *l) {
+	if (!l || !l->m68k || l->app.is_cfm) return -1;
+
+	uint32_t code0_at = l->app.code0_at;
+	uint32_t a5 = l->m68k->a[5];
+	if (!mem_mapped(code0_at + 0x16, 8)) return -1;
+
+	uint32_t jt_len = ld32(code0_at + 0x0Cu);
+	if (jt_len < 8 || jt_len > 0x4000u) jt_len = 0xB0u;   /* 22 * 8 default */
+	uint32_t jt_base = (a5 - jt_len) & 0xFFFFF000u;
+	/* Ensure the page containing the jump table below A5 is mapped. */
+	if (!mem_mapped(jt_base, 0x1000u)) {
+		if (mem_alloc(jt_base, 0x1000u, MEM_FIXED) != jt_base) return -1;
+	}
+	/* Place the jump table below the application's uninitialized globals
+	   (which the CODE 1 startup zeroes from $0908 up to A5). */
+	uint32_t globals_size = 0x280u;
+	uint32_t jt_at = (a5 - globals_size - jt_len) & ~3u;
+	memcpy((void *)(uintptr_t)(g_mem + jt_at),
+	       (const void *)(uintptr_t)(g_mem + code0_at + 0x16u), jt_len);
+
+	/* $0908: start of the application's zero-init globals (A5 - 631 for
+	   this app's ZERO resource).  The CODE 1 startup fills [ $0908, A5 ). */
+	if (mem_mapped(0x0908u, 4)) st32(0x0908u, a5 - 633u);
+
+	/* Place an ExitToShell + STOP stub at A5 + 0x100, and push its address as
+	   the return address so returning from the main routine exits cleanly. */
+	uint32_t stub = a5 + 0x100u;
+	st16(stub, 0xA9F4u);   /* _ExitToShell */
+	st16(stub + 2, 0x4E72u); /* STOP */
+	uint32_t sp = l->m68k->a[7];
+	sp -= 4;
+	st32(sp, stub);
+	l->m68k->a[7] = sp;
+	l->m68k->ssp = sp;
+	l->m68k->usp = sp;
+
+	/* Load CODE 1 (the application's main segment) and start at its entry
+	   point (+8, after the 4-byte jtoff and 4-byte jump-table size). */
+	uint32_t main_seg = 0;
+	if (classic_load_seg(l, 1, &main_seg) == 0) {
+		m68k_set_pc(l->m68k, main_seg + 8u);
+		fprintf(stderr, "classic68k: booted CODE 1 main at $%08x (A5=$%08x)\n",
+			main_seg + 8u, a5);
+	} else {
+		/* Fall back to jump table entry 0. */
+		m68k_set_pc(l->m68k, jt_at);
+		fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
+			jt_at, a5);
+	}
+	return 0;
+}
+
 /* Load a CODE segment by ID (LoadSeg trap handler).
    Loads the CODE segment from the resource fork buffer into guest memory
    and returns a handle (master pointer address) to it.  Returns 0 on
@@ -285,10 +346,10 @@ int classic_load_seg(struct classic_launch *l, uint16_t seg_id, uint32_t *handle
 	/* Handle unknown length sentinel (0xFFFFFFFF from resource fork). */
 	if (seg_len == 0 || seg_len == 0xFFFFFFFFu) seg_len = 0x00010000u;   /* 64 KiB default */
 
-	/* Find where to place this CODE segment in guest memory.
-	   For the initial profile, place CODE segments at contiguous addresses
-	   starting at CODE 0's guest address. */
-	uint32_t guest_addr = l->app.code0_at + (uint32_t)seg_id * 0x10000u;
+	/* Place CODE segments below CODE 0 so they never overlap the application
+	   heap (which starts at code0_at + code0_len). */
+	uint32_t guest_addr = (seg_id == 0) ? l->app.code0_at
+	                                    : (0x00100000u + (uint32_t)seg_id * 0x10000u);
 
 	/* Ensure the target pages are mapped. */
 	uint32_t alloc_len = (seg_len + 0xFFF) & ~0xFFF;
@@ -304,20 +365,11 @@ int classic_load_seg(struct classic_launch *l, uint16_t seg_id, uint32_t *handle
 	   correct order since the resource fork stores them big-endian). */
 	memcpy((void *)(uintptr_t)(g_mem + guest_addr), seg_bytes, seg_len);
 
-	/* Build a handle: allocate a master pointer in the application heap,
-	   store the CODE segment address in it, return the master pointer
-	   address. */
-	uint32_t master_ptr_addr = l->mem.globals_at + (uint32_t)seg_id * 4u;
-	if (!mem_mapped(master_ptr_addr, 4)) {
-		if (mem_alloc(master_ptr_addr, 4, MEM_FIXED) != master_ptr_addr) {
-			fprintf(stderr, "LaunchCFMApp: %s: cannot map master pointer at 0x%08x\n",
-				l->app.path, master_ptr_addr);
-			return -1;
-		}
-	}
-	st32(master_ptr_addr, guest_addr);
-	*handle_out = master_ptr_addr;
-	fprintf(stderr, "[TRAP] LoadSeg seg=%d -> handle $%08x (CODE at $%08x, len=%u)\n",
-		seg_id, *handle_out, guest_addr, seg_len);
+	/* Return the segment's base address.  In classic Mac OS CODE segments are
+	   loaded nonrelocatably; the jump table's MOVE.W #seg,-(SP); _LoadSeg
+	   sequence uses this address directly as the destination of the jump. */
+	*handle_out = guest_addr;
+	fprintf(stderr, "[TRAP] LoadSeg seg=%d -> $%08x (len=%u)\n",
+		seg_id, guest_addr, seg_len);
 	return 0;
 }

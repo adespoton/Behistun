@@ -30,7 +30,7 @@ static int walk_map(const uint8_t *buf, size_t len, size_t map_off,
 	if (map_off + 0x14 > len) return -2;
 	uint32_t data_off = rd32(buf, len, 0);   /* offset from fork start to data area */
 	if (data_off == 0) data_off = rd32(buf, len, map_off);   /* fallback: map header */
-	uint16_t type_list_off = rd16(buf, len, map_off + 0x10);
+	uint16_t type_list_off = rd16(buf, len, map_off + 0x18);
 	if (type_list_off == 0 || map_off + type_list_off + 2 > len) return -2;
 
 	uint16_t ntypes = rd16(buf, len, map_off + type_list_off) + 1;
@@ -105,7 +105,7 @@ int classic_resource_fork_count_type(const uint8_t *buf, size_t len, uint32_t ty
 	uint32_t map_off = rd32(buf, len, 4);
 	if (map_off == 0 || map_off >= len) map_off = 0x100;
 	if (map_off + 0x14 > len) return -1;
-	uint16_t type_list_off = rd16(buf, len, map_off + 0x10);
+	uint16_t type_list_off = rd16(buf, len, map_off + 0x18);
 	if (type_list_off == 0) return 0;
 	size_t type_list_data = map_off + type_list_off;
 	if (type_list_data + 2 > len) return -1;

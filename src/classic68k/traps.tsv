@@ -43,6 +43,7 @@
 0xA9E2	NewHandle	CLASSIC	allocates a relocatable block
 0xA9E3	DisposeHandle	CLASSIC	disposes a handle
 0xA9E4	GetHandleSize	CLASSIC	returns handle size (classic_mem.c)
+0xA025	GetHandleSize	CLASSIC	old-style GetHandleSize trap word (A0 = handle, D0 = size)
 0xA9E5	SetHandleSize	CLASSIC	sets handle size (classic_mem.c)
 0xA9E6	ReallocateHandle	CLASSIC	headless stub
 

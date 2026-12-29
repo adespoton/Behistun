@@ -75,6 +75,11 @@ static void set_sp(m68k_regs_t *r, uint32_t sp) {
     if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
     r->a[7] = sp;
 }
+/* Write an address register, keeping A7 synchronized with ssp/usp. */
+static void set_areg(m68k_regs_t *r, uint32_t reg, uint32_t val) {
+    if (reg == 7) set_sp(r, val);
+    else r->a[reg] = val;
+}
 
 /* Read a value from memory at address a, with size. */
 static int mem_read(uint32_t a, uint32_t sz, uint32_t *val) {
@@ -143,12 +148,12 @@ static int ea_read_src(m68k_regs_t *r, uint32_t insn,
     case EA_AIPI:
         a = wrap24(r, r->a[reg]);
         if (mem_read(a, sz, &val) != 0) return -1;
-        r->a[reg] = wrap24(r, r->a[reg] + sz);
+        set_areg(r, reg, wrap24(r, r->a[reg] + sz));
         break;
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
         if (mem_read(a, sz, &val) != 0) return -1;
-        r->a[reg] = wrap24(r, r->a[reg] - sz);
+        set_areg(r, reg, wrap24(r, r->a[reg] - sz));
         break;
     case EA_AID: {
         int16_t disp;
@@ -214,7 +219,7 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
                     (size == SIZE_W) ? (uint16_t)val : val;
         return 0;
     case EA_AN:
-        r->a[reg] = val;
+        set_areg(r, reg, val);
         return 0;
     case EA_AI:
         a = wrap24(r, r->a[reg]);
@@ -222,11 +227,11 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
     case EA_AIPI:
         a = wrap24(r, r->a[reg]);
         if (mem_write(a, sz, val) != 0) return -1;
-        r->a[reg] = wrap24(r, r->a[reg] + sz);
+        set_areg(r, reg, wrap24(r, r->a[reg] + sz));
         return 0;
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
-        r->a[reg] = wrap24(r, r->a[reg] - sz);
+        set_areg(r, reg, wrap24(r, r->a[reg] - sz));
         return mem_write(a, sz, val);
     case EA_AID: {
         int16_t disp;
@@ -235,7 +240,16 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
         return mem_write(a, sz, val);
     }
     case 7:
-        return -1; /* absolute/immediate not valid as write destination */
+        if (reg == 0) {  /* Absolute short */
+            int16_t disp;
+            if (read_next16(r, pc, &disp) != 0) return -1;
+            return mem_write((uint32_t)(uint16_t)disp, sz, val);
+        }
+        if (reg == 1) {  /* Absolute long */
+            if (read_next32(r, pc, &a) != 0) return -1;
+            return mem_write(a, sz, val);
+        }
+        return -1; /* immediate not valid as write destination */
     default:
         return -1;
     }
@@ -263,11 +277,11 @@ static int ea_addr(m68k_regs_t *r, uint32_t insn,
         break;
     case EA_AIPI:
         a = wrap24(r, r->a[reg]);
-        r->a[reg] = wrap24(r, r->a[reg] + sz);
+        set_areg(r, reg, wrap24(r, r->a[reg] + sz));
         break;
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
-        r->a[reg] = a;
+        set_areg(r, reg, a);
         break;
     case EA_AID: {
         int16_t disp;
@@ -350,6 +364,37 @@ void m68k_set_sp(m68k_regs_t *r, uint32_t sp) {
     r->a[7] = sp;   /* A7 IS the stack pointer on 68k */
 }
 
+/* Update N and Z condition codes for an operation result of `size_bytes`.
+   V and C are cleared (correct for MOVE/CLR/TST and immediate logic ops). */
+static void set_nz(m68k_regs_t *r, uint32_t val, uint32_t sz) {
+    uint32_t mask = (sz == 1u) ? 0xFFu : (sz == 2u) ? 0xFFFFu : 0xFFFFFFFFu;
+    val &= mask;
+    uint32_t sign = (sz == 1u) ? 0x80u : (sz == 2u) ? 0x8000u : 0x80000000u;
+    r->sr &= ~0x0Fu;
+    if (val == 0) r->sr |= 0x04u;         /* Z */
+    if (val & sign) r->sr |= 0x08u;       /* N */
+}
+
+/* Update N/Z/V/C for addition or subtraction of two same-size operands. */
+static void set_addsub_ccr(m68k_regs_t *r, uint32_t a, uint32_t b,
+                           uint32_t res, uint32_t sz, int is_sub) {
+    uint32_t mask = (sz == 1u) ? 0xFFu : (sz == 2u) ? 0xFFFFu : 0xFFFFFFFFu;
+    uint32_t sign = (sz == 1u) ? 0x80u : (sz == 2u) ? 0x8000u : 0x80000000u;
+    uint32_t wide = (sz == 1u) ? 0x100u : (sz == 2u) ? 0x10000u : 0u;
+    a &= mask; b &= mask; res &= mask;
+    r->sr &= ~0x1Fu;
+    if (res == 0) r->sr |= 0x04u;
+    if (res & sign) r->sr |= 0x08u;
+    if (is_sub) {
+        uint32_t diff = (a - b) & (mask | (wide ? wide - 1u : 0u));
+        if (wide && (diff & wide)) r->sr |= 0x01u;   /* borrow -> C */
+        if (((a ^ b) & (a ^ res)) & sign) r->sr |= 0x02u;
+    } else {
+        if (wide && ((a + b) & wide)) r->sr |= 0x01u;
+        if (((~(a ^ b)) & (a ^ res)) & sign) r->sr |= 0x02u;
+    }
+}
+
 /* ------------------------------------------------------------------ */
 /* Condition code evaluation for Scc/DBcc/Bcc. */
 
@@ -394,6 +439,7 @@ static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc
     uint32_t dst_reg = (w >> 9) & 7u;
     uint32_t dst_ea = (dst_mode << 3) | dst_reg;
     uint32_t val;
+    uint32_t sz = size_bytes(size);
 
     if (dst_mode == EA_AN) {
         /* MOVE to address register sign-extends word operands. */
@@ -403,37 +449,42 @@ static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc
             int16_t sv = (int16_t)(val & 0xFFFFu);
             r->a[dst_reg] = (uint32_t)sv;
         } else {
-            r->a[dst_reg] = wrap24(r, val);
+            set_areg(r, dst_reg, wrap24(r, val));
         }
+        set_nz(r, val, sz);
         r->pc = npc;
         return 0;
     }
     if (src_mode == EA_DN && dst_mode == EA_DN) {
-        uint32_t mask = (size == SIZE_B) ? 0xFFu : (size == SIZE_W) ? 0xFFFFu : 0xFFFFFFFFu;
+        uint32_t mask = (sz == 1u) ? 0xFFu : (sz == 2u) ? 0xFFFFu : 0xFFFFFFFFu;
         r->d[dst_reg] = (r->d[dst_reg] & ~mask) | (r->d[src_reg] & mask);
+        set_nz(r, r->d[dst_reg], sz);
         r->pc = npc;
         return 0;
     }
     if (src_mode == EA_DN) {
         if (ea_write_dst(r, dst_ea, size, &npc, r->d[src_reg]) != 0)
             return M68K_EVENT_FAULT;
+        set_nz(r, r->d[src_reg], sz);
         r->pc = npc;
         return 0;
     }
     if (src_mode == EA_AN) {
         if (ea_write_dst(r, dst_ea, size, &npc, r->a[src_reg]) != 0)
             return M68K_EVENT_FAULT;
+        set_nz(r, r->a[src_reg], sz);
         r->pc = npc;
         return 0;
     }
     if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
         return M68K_EVENT_FAULT;
     if (dst_mode == EA_DN) {
-        uint32_t mask = (size == SIZE_B) ? 0xFFu : (size == SIZE_W) ? 0xFFFFu : 0xFFFFFFFFu;
+        uint32_t mask = (sz == 1u) ? 0xFFu : (sz == 2u) ? 0xFFFFu : 0xFFFFFFFFu;
         r->d[dst_reg] = (r->d[dst_reg] & ~mask) | (val & mask);
     } else if (ea_write_dst(r, dst_ea, size, &npc, val) != 0) {
         return M68K_EVENT_FAULT;
     }
+    set_nz(r, val, sz);
     r->pc = npc;
     return 0;
 }
@@ -517,12 +568,16 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             case 0xCu: break;                   /* CMPI: compare only */
             }
             res &= mask;
-            if (group != 0xCu) {
+            if (group == 0xCu) {
+                set_addsub_ccr(r, dst, imm, res, sz, 1);
+            } else {
                 if (dst_mode == EA_DN) {
                     r->d[dst_reg] = (r->d[dst_reg] & ~mask) | res;
                 } else if (mem_write(addr, sz, res) != 0) {
                     return M68K_EVENT_FAULT;
                 }
+                if (group == 4u) set_addsub_ccr(r, dst, imm, res, sz, 1);
+                else set_nz(r, res, sz);
             }
             r->pc = npc;
             return 0;
@@ -948,7 +1003,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 if (sz == 2) st16(sp, (uint16_t)val); else st32(sp, val);
             }
             set_sp(r, sp);
-            r->a[an] = sp;
+            set_areg(r, an, sp);
             r->pc = npc;
             return 0;
         }
@@ -968,7 +1023,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 if (i < 8) r->d[i] = val; else r->a[i - 8] = val;
             }
             set_sp(r, sp);
-            r->a[an] = sp;
+            set_areg(r, an, sp);
             r->pc = npc;
             return 0;
         }
@@ -987,6 +1042,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         /* CLR.<size> Dn: 0100 0010 size 000 reg */
         if ((w & 0xFF00) == 0x4200 && EA_MODE(w) == EA_DN) {
             r->d[EA_REG(w)] = 0;
+            set_nz(r, 0, size_bytes(size));
             r->pc = npc;
             return 0;
         }
@@ -996,6 +1052,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t dst_ea = (EA_MODE(w) << 3) | EA_REG(w);
             if (ea_write_dst(r, dst_ea, sz, &npc, 0) != 0)
                 return M68K_EVENT_FAULT;
+            set_nz(r, 0, sz);
             r->pc = npc;
             return 0;
         }
@@ -1087,7 +1144,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t sp = get_sp(r);
             sp -= 4;
             if (mem_write(sp, 4, r->a[an]) != 0) return M68K_EVENT_FAULT;
-            r->a[an] = sp;
+            set_areg(r, an, sp);
             int16_t disp;
             if (read_next16(r, &npc, &disp) != 0) return M68K_EVENT_FAULT;
             r->a[an] = wrap24(r, r->a[an] + (uint32_t)disp);
@@ -1104,7 +1161,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             if (mem_read(sp, 4, &ret) != 0) return M68K_EVENT_FAULT;
             sp += 4;
             set_sp(r, sp);
-            r->a[an] = sp;
+            set_areg(r, an, sp);
             r->pc = ret;
             return 0;
         }
@@ -1354,8 +1411,8 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
         if (getenv("CLASSIC68K_TRACE_CPU")) {
             static int trace_n = 0;
             if (trace_n < 60) {
-                fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A2=0x%08x A5=0x%08x A6=0x%08x A7=0x%08x\n",
-                    trace_n, pc, w, r->d[0], r->a[0], r->a[2], r->a[5], r->a[6], r->a[7]);
+                fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A1=0x%08x A2=0x%08x A5=0x%08x A7=0x%08x\n",
+                    trace_n, pc, w, r->d[0], r->a[0], r->a[1], r->a[2], r->a[5], r->a[7]);
                 trace_n++;
             }
         }

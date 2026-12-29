@@ -97,13 +97,44 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA9F6:   /* InitUtil: parameter RAM valid, noErr. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA9F0:   /* LoadSeg: load CODE segment by ID (D0 = seg ID). */
-		if (l && classic_load_seg(l, (uint16_t)r->d[0], &r->a[0]) == 0) {
+	case 0xA9F0:   /* LoadSeg: CODE 0 jump table entry or direct segment load. */
+	{
+		if (!l) { r->d[0] = 0; return 0; }
+		/* In a CODE 0 jump table entry, execution is at the DC.W offset word
+		   immediately following _LoadSeg, with the segment ID (MOVE.W #seg,
+		   -(SP)) on the stack.  Load the segment and redirect PC to
+		   segment_base + offset (the standard Segment Loader protocol). */
+		uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+		if (r->a[5] > 0x100u && r->pc >= r->a[5] - 0x8000u && r->pc < r->a[5] &&
+		    sp >= r->a[5] && sp < r->a[7] + 0x100u &&
+		    mem_mapped(sp, 2) && mem_mapped(r->pc, 2) &&
+		    ld16(r->pc - 2) == 0xA9F0u) {
+			uint16_t seg_id = ld16(sp);
+			uint16_t offset = ld16(r->pc);
+			uint32_t seg_base = 0;
+			if (classic_load_seg(l, seg_id, &seg_base) == 0) {
+				/* Replace the 2-byte segment ID on the stack with the
+				   4-byte segment base (classic LoadSeg stack effect). */
+				st32(sp, seg_base);
+				if (r->sr & 0x2000) r->ssp = sp + 2; else r->usp = sp + 2;
+				r->a[7] = sp + 2;
+				r->a[0] = seg_base;
+				r->d[0] = 0;
+				m68k_set_pc(r, seg_base + offset);
+				fprintf(stderr, "[TRAP] LoadSeg jump seg=%u -> $%08x\n",
+					seg_id, r->pc);
+				return 0;
+			}
+		}
+		/* Direct LoadSeg call (D0 = segment ID): return segment base in A0. */
+		if (classic_load_seg(l, (uint16_t)r->d[0], &r->a[0]) == 0) {
 			r->d[0] = 0;   /* noErr */
 		} else {
-			r->d[0] = 0;   /* return NIL handle (segment not found) */
+			r->a[0] = 0;
+			r->d[0] = 0;
 		}
 		return 0;
+	}
 	case 0xA9F1:   /* UnloadSeg: stub. */
 		r->d[0] = 0;
 		return 0;
@@ -126,6 +157,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA9E3:   /* DisposeHandle: A0 = handle. */
 		return classic_mem_disposhandle(r, r->a[0]);
 	case 0xA9E4:   /* GetHandleSize: A0 = handle; D0 = size. */
+	case 0xA025:   /* GetHandleSize (old-style trap word). */
 		return classic_mem_gethandlesize(r, r->a[0]);
 	case 0xA9E5:   /* SetHandleSize: A0 = handle, D0 = new size. */
 		return classic_mem_sethandlesize(r, r->a[0], r->d[0]);
@@ -1284,8 +1316,26 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA997:   /* RsrcZoneInit: no args. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA9A0:   /* GetResource: D0 = type, D1 = ID. */
-		return classic_res_getresource(r, r->d[0], (int16_t)r->d[1]);
+	case 0xA9A0: { /* GetResource: Pascal stack args (ID:word, type:long)
+	                   or register args (D0=type, D1=ID). */
+		uint32_t type = r->d[0];
+		int16_t id = (int16_t)r->d[1];
+		uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+		if (type == 0 && mem_mapped(sp, 8)) {
+			type = ld32(sp + 4);
+			id = (int16_t)ld16(sp);
+			/* Pascal-style trap: pop 6 bytes of args, push the 4-byte
+			   Handle result on the stack (caller pops it with (SP)+). */
+			uint32_t new_sp = (sp + 6) & ~1u;
+			classic_res_getresource(r, type, id);
+			new_sp -= 4;
+			st32(new_sp, r->a[0]);
+			if (r->sr & 0x2000) r->ssp = new_sp; else r->usp = new_sp;
+			r->a[7] = new_sp;
+			return 0;
+		}
+		return classic_res_getresource(r, type, id);
+	}
 	case 0xA9A2:   /* GetNamedResource: D0 = type, A0 = name. */
 		/* Not implemented: named resource lookup. */
 		r->d[0] = 0;

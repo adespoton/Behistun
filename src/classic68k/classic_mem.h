@@ -31,6 +31,11 @@ uint32_t classic_mem_heap_alloc_direct(uint32_t size);
 /* Mark a direct allocation as free (bump allocator: no-op). */
 void classic_mem_heap_free_direct(uint32_t addr);
 
+/* Allocate a relocatable handle (master pointer + data block) without a CPU
+   context.  Used by the Resource Manager.  Returns 0 on success. */
+int classic_mem_newhandle_direct(uint32_t size, uint32_t *handle_out,
+                                 uint32_t *data_out);
+
 /* Memory Manager traps.  Each takes the 68k registers and updates them
    in place (result in D0, etc.).  Returns 0 on success. */
 int classic_mem_newptr(m68k_regs_t *r, uint32_t size);

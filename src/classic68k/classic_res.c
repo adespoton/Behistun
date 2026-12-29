@@ -112,16 +112,18 @@ static uint8_t classic_res_rd8(const uint8_t *buf, size_t len, uint32_t off) {
 static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_off,
 	uint32_t type, int16_t id) {
 	/* Map header layout (Inside Macintosh: Resource Manager):
-	   +0x00: u32 data offset (offset from fork start to data area)
-	   +0x04: u32 map self offset
-	   +0x08: u32 next map
-	   +0x0C: u16 file reference number
-	   +0x0E: u16 map attributes
-	   +0x10: u16 type list offset (from map start)
-	   +0x12: u16 name list offset (from map start) */
-	if (map_off + 0x14 > len) return -1;
-	uint32_t data_off = classic_res_rd32(buf, len, map_off);
-	uint16_t type_list_off = classic_res_rd16(buf, len, map_off + 0x10);
+	   +0x00: u32 copy of data offset (offset from fork start to data area)
+	   +0x04: u32 copy of map offset
+	   +0x08: u32 copy of data length
+	   +0x0C: u32 copy of map length
+	   +0x10: u32 next map handle
+	   +0x14: u16 file reference number
+	   +0x16: u16 map attributes
+	   +0x18: u16 type list offset (from map start)
+	   +0x1A: u16 name list offset (from map start) */
+	if (map_off + 0x1C > len) return -1;
+	uint32_t data_off = classic_res_rd32(buf, len, 0);
+	uint16_t type_list_off = classic_res_rd16(buf, len, map_off + 0x18);
 	if (type_list_off == 0) return -1;
 
 	/* Type list data starts at map_off + type_list_off (includes ntypes-1 count).
@@ -157,27 +159,24 @@ static int classic_res_parse_map(const uint8_t *buf, size_t len, uint32_t map_of
 				uint32_t data_len = classic_res_rd32(buf, len, abs_data_off);
 				uint32_t data_start = abs_data_off + 4;
 
-				/* Allocate guest memory for the resource data. */
-				uint32_t copy_addr = classic_mem_heap_alloc_direct(data_len);
-				if (copy_addr == 0) return -1;
+				/* Allocate a proper relocatable handle (master pointer). */
+				uint32_t handle = 0, copy_addr = 0;
+				if (classic_mem_newhandle_direct(data_len, &handle, &copy_addr) != 0)
+					return -1;
 
-				/* Copy the resource data byte by byte (big-endian preserved).
-				   Only write to guest memory if the pages are mapped. */
+				/* Copy the resource data byte by byte (big-endian preserved). */
 				if (!mem_mapped(copy_addr, data_len)) return -1;
 				for (uint32_t k = 0; k < data_len; k++) {
 					st8(copy_addr + k, classic_res_rd8(buf, len, data_start + k));
 				}
 
 				int ri = classic_res_alloc_index();
-				if (ri < 0) {
-					classic_mem_heap_free_direct(copy_addr);
-					return -1;
-				}
+				if (ri < 0) return -1;
 
 				g_resources[ri].in_use = 1;
 				g_resources[ri].type = type;
 				g_resources[ri].id = id;
-				g_resources[ri].handle = copy_addr;   /* handle == data addr (simplified) */
+				g_resources[ri].handle = handle;
 				g_resources[ri].data_addr = copy_addr;
 				g_resources[ri].data_len = data_len;
 				g_resources[ri].loaded = 1;

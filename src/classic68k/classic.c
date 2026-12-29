@@ -186,19 +186,31 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 	app->jump_table_at = (uint16_t)jump_table_at;
 	/* Count CODE segments for jump table size. */
 	app->num_segments = classic_resource_fork_count_type(buf, len, CLASSIC_RES_CODE, err);
-	/* Collect CODE segment data pointers for LoadSeg. */
+	/* Collect CODE segment data pointers for LoadSeg.  Each resource's data
+	   is preceded by a 4-byte big-endian length word; skip it so seg_bytes[i]
+	   points to the actual CODE segment bytes (jump table offset + code). */
 	for (uint16_t i = 0; i < app->num_segments && i < 32; i++) {
 		struct classic_resource res_i;
-		if (classic_resource_fork_find(buf, len, CLASSIC_RES_CODE, i, &res_i, err) == 0) {
-			app->seg_bytes[i] = buf + res_i.data_offset;
-			app->seg_len[i] = res_i.data_length;
+		if (classic_resource_fork_find(buf, len, CLASSIC_RES_CODE, i, &res_i, err) == 0 &&
+		    res_i.data_offset + 4 <= len) {
+			uint32_t slen = ((uint32_t)buf[res_i.data_offset] << 24) |
+			                ((uint32_t)buf[res_i.data_offset + 1] << 16) |
+			                ((uint32_t)buf[res_i.data_offset + 2] << 8) |
+			                (uint32_t)buf[res_i.data_offset + 3];
+			app->seg_bytes[i] = buf + res_i.data_offset + 4;
+			app->seg_len[i] = (slen <= len - res_i.data_offset - 4) ? slen : 0xFFFFFFFFu;
 		}
 	}
 	app->a5_world_size = 0;   /* default: no SIZE resource yet */
 	app->stack_size = 0;
 	app->is_24bit = 1;        /* initial profile: 68000, 24-bit addressing */
 	app->fork_buf = buf;
-	app->fork_at = res.data_offset - 0x2000;   /* resource map start = CODE 0 addr - 0x2000 */
+	app->fork_len = (uint32_t)len;
+	/* Resource map byte offset within the fork (header +0x04). */
+	app->fork_at = (len >= 8) ? (((uint32_t)buf[4] << 24) |
+	                             ((uint32_t)buf[5] << 16) |
+	                             ((uint32_t)buf[6] << 8) |
+	                             (uint32_t)buf[7]) : 0x100u;
 
 	/* Note: buf is NOT freed here.  Ownership transfers to *app via
 	   app->fork_buf; the caller must call classic_free_app (which frees
