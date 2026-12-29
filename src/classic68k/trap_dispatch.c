@@ -1808,9 +1808,30 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA21C:   /* OffLine: take volume offline. */
 	case 0xA21D:   /* GetVInfo: get volume info. */
 	case 0xA21E:   /* SetVol: set volume. */
-	case 0xA21F:   /* GetVolInfo: get volume info. */
-		r->d[0] = 0;
+	case 0xA21F:   /* GetVolInfo: get volume info (param block in A0).
+	               Returns volume attributes, name, etc. */
+	{
+		/* Param block: ioVRefNum(0,w), ioVolIndex(2,w),
+		   ioVCrDate(4,l), ioVLsMod(8,l), ioVAtrb(12,b),
+		   ioVNmFls(13,w), ioVDirSt(15,w), ioVBlLn(17,w),
+		   ioVBPtr(19,l), ioVNmLen(23,b), ioVolName(24,s) */
+		if (r->a[0] && mem_mapped(r->a[0], 24)) {
+			/* Return volume attributes: 0x0000 (no special attributes) */
+			st8(r->a[0] + 12, 0);
+			/* Number of files: 0 */
+			st16(r->a[0] + 13, 0);
+			/* Directory start block: 0 */
+			st16(r->a[0] + 15, 0);
+			/* Block length: 512 bytes */
+			st16(r->a[0] + 17, 512);
+			/* Volume name length: 0 (no name) */
+			st8(r->a[0] + 23, 0);
+			r->d[0] = 0;
+			return 0;
+		}
+		r->d[0] = -50;   /* paramErr */
 		return 0;
+	}
 	case 0xA214:   /* SetFPos: set file position (dup of 0xA207). */
 		r->d[0] = 0;
 		return 0;
@@ -2652,8 +2673,19 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		return 0;
 	case 0xA22E:   /* StackSpace: SP minus ApplLimit. */
-		r->d[0] = 0;
+	{
+		/* StackSpace returns the bytes between the stack pointer and
+		   ApplLimit. SP is A7, ApplLimit is at low memory 0x081A. */
+		uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+		uint32_t appl_limit = 0;
+		if (mem_mapped(0x081A, 4))
+			appl_limit = ld32(0x081A);
+		if (sp < appl_limit)
+			r->d[0] = appl_limit - sp;
+		else
+			r->d[0] = 0;
 		return 0;
+	}
 	case 0xA22F:   /* HSetRBit: sets resource bit. */
 		r->d[0] = 0;
 		return 0;
@@ -2733,10 +2765,9 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	case 0xA9A3:   /* CountResources: D0 = type. */
 		return classic_res_countresources(r, r->d[0]);
-	case 0xA9A4:   /* GetIndResource: D0 = type, D1 = index. */
-		/* Not implemented: indexed resource lookup. */
-		r->d[0] = 0;
-		r->a[0] = 0;
+	case 0xA9A4:   /* GetIndResource: D0 = type, D1 = index.
+	               Returns nth resource of type in D0/A0. */
+		classic_res_getindresource(r, r->d[0], (uint16_t)r->d[1]);
 		return 0;
 	case 0xA9A5:   /* UniqueID: D0 = type. */
 		r->d[0] = 0;

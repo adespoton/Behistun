@@ -51,6 +51,9 @@ uint32_t classic_res_fork_len(void);
 /* GetNamedResource (0xA9A2): load resource by type and name. */
 int classic_res_getnamedresource(m68k_regs_t *r, uint32_t type, uint32_t name_ptr);
 
+/* GetIndResource (0xA9A4): load nth resource of given type. */
+int classic_res_getindresource(m68k_regs_t *r, uint32_t type, uint16_t index);
+
 /* Debug helper. */
 void classic_res_dump(FILE *out);
 

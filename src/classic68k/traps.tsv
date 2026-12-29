@@ -86,7 +86,7 @@
 
 0xA22D	TempTopMem	CLASSIC	headless stub
 
-0xA22E	StackSpace	CLASSIC	SP minus ApplLimit (classic_run.c)
+0xA22E	StackSpace	CLASSIC	stack space = ApplLimit - SP
 0xA22F	HSetRBit	CLASSIC	headless stub
 
 0xA230	HClrRBit	CLASSIC	headless stub
@@ -132,7 +132,7 @@
 0xA21C	OffLine		CLASSIC		take volume offline (headless stub)
 0xA21D	GetVInfo	CLASSIC		get volume info (headless stub)
 0xA21E	SetVol		CLASSIC		set volume (headless stub)
-0xA21F	GetVolInfo	CLASSIC		get volume info (headless stub)
+0xA21F	GetVolInfo	CLASSIC		get volume info (from param block)
 # Sound Manager (DARLING: Darling's CarbonSound serves these via guest_call)
 0xA400	SysBeep	CLASSIC		system beep (headless stub)
 0xA401	SndNewChannel	DARLING		sound channel (Darling's CarbonSound)

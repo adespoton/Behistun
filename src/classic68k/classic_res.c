@@ -415,6 +415,109 @@ int classic_res_getnamedresource(m68k_regs_t *r, uint32_t type, uint32_t name_pt
 	return 0;
 }
 
+/* GetIndResource (0xA9A4): load nth resource of given type.
+   Input:  D0 = resource type (FourCC), D1 = index (0-based).
+   Output: D0 = noErr, A0 = handle to resource data or NIL.
+ */
+int classic_res_getindresource(m68k_regs_t *r, uint32_t type, uint16_t index) {
+	if (!g_res_inited || !g_res_fork_buf || g_res_fork_len == 0) {
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	/* Parse resource map to find nth resource of given type. */
+	uint32_t data_off = classic_res_rd32(g_res_fork_buf, g_res_fork_len, 0);
+	uint16_t type_list_off = classic_res_rd16(g_res_fork_buf, g_res_fork_len, 0x18);
+	if (type_list_off == 0) {
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+
+	size_t type_list_data = g_res_fork_at + type_list_off;
+	if (type_list_data + 2 > g_res_fork_at + g_res_fork_len) {
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	uint16_t ntypes = classic_res_rd16(g_res_fork_buf, g_res_fork_len, type_list_data) + 1;
+	size_t tp = type_list_data + 2;
+
+	uint16_t found = 0;
+	for (uint16_t t = 0; t < ntypes; t++) {
+		if (tp + 8 > g_res_fork_at + g_res_fork_len) break;
+		uint32_t ttype = classic_res_rd32(g_res_fork_buf, g_res_fork_len, tp);
+		uint16_t nres = classic_res_rd16(g_res_fork_buf, g_res_fork_len, tp + 4) + 1;
+		uint16_t ref_list_off = classic_res_rd16(g_res_fork_buf, g_res_fork_len, tp + 6);
+		tp += 8;
+
+		if (ttype != type) continue;
+
+		size_t rp = g_res_fork_at + type_list_off + ref_list_off;
+		for (uint16_t r_idx = 0; r_idx < nres; r_idx++) {
+			if (rp + 12 > g_res_fork_at + g_res_fork_len) break;
+			int16_t rid = (int16_t)classic_res_rd16(g_res_fork_buf, g_res_fork_len, rp);
+			uint32_t res_data_off = ((uint32_t)classic_res_rd8(g_res_fork_buf, g_res_fork_len, rp + 5) << 16)
+			                      | ((uint32_t)classic_res_rd8(g_res_fork_buf, g_res_fork_len, rp + 6) << 8)
+			                      | ((uint32_t)classic_res_rd8(g_res_fork_buf, g_res_fork_len, rp + 7));
+			rp += 12;
+
+			if (found == index) {
+				/* Found the nth resource - load it. */
+				uint32_t abs_data_off = g_res_fork_at + data_off + res_data_off;
+				if (abs_data_off + 4 > g_res_fork_at + g_res_fork_len) {
+					r->d[0] = 0;
+					r->a[0] = 0;
+					return 0;
+				}
+				uint32_t data_len = classic_res_rd32(g_res_fork_buf, g_res_fork_len, abs_data_off);
+				uint32_t data_start = abs_data_off + 4;
+
+				uint32_t handle = 0, copy_addr = 0;
+				if (classic_mem_newhandle_direct(data_len, &handle, &copy_addr) != 0) {
+					r->d[0] = 0;
+					r->a[0] = 0;
+					return 0;
+				}
+				if (!mem_mapped(copy_addr, data_len)) {
+					r->d[0] = 0;
+					r->a[0] = 0;
+					return 0;
+				}
+				for (uint32_t k = 0; k < data_len; k++)
+					st8(copy_addr + k, classic_res_rd8(g_res_fork_buf, g_res_fork_len, data_start + k));
+
+				int ri = classic_res_alloc_index();
+				if (ri < 0) {
+					r->d[0] = 0;
+					r->a[0] = 0;
+					return 0;
+				}
+
+				g_resources[ri].in_use = 1;
+				g_resources[ri].type = type;
+				g_resources[ri].id = rid;
+				g_resources[ri].handle = handle;
+				g_resources[ri].data_addr = copy_addr;
+				g_resources[ri].data_len = data_len;
+				g_resources[ri].loaded = 1;
+				g_resources[ri].released = 0;
+				g_resources[ri].attributes = classic_res_rd8(g_res_fork_buf, g_res_fork_len, rp - 12 + 4);
+
+				r->d[0] = 0;
+				r->a[0] = handle;
+				return 0;
+			}
+			found++;
+		}
+	}
+
+	r->d[0] = 0;
+	r->a[0] = 0;
+	return 0;
+}
+
 /* Dump all resources (for debugging/tracing). */
 void classic_res_dump(FILE *out) {
 	if (!out) out = stderr;
