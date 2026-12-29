@@ -36,6 +36,109 @@
 /* memFullErr = -108 */
 #define CLASSIC_MEM_FULL_ERR -108
 
+static uint32_t classic_gestalt_version(void) {
+	char *v = getenv("CLASSIC68K_SYS_VERSION");
+	if (v) {
+		if (strcmp(v, "9.2.2") == 0) return 0x0922u;
+		if (strcmp(v, "9.2") == 0)   return 0x0920u;
+		if (strcmp(v, "9.1") == 0)   return 0x0910u;
+		if (strcmp(v, "9.0") == 0)   return 0x0900u;
+		if (strcmp(v, "8.6") == 0)   return 0x0860u;
+		if (strcmp(v, "8.5.1") == 0) return 0x0851u;
+		if (strcmp(v, "8.5") == 0)   return 0x0850u;
+		if (strcmp(v, "8.1") == 0)   return 0x0810u;
+		if (strcmp(v, "8.0") == 0)   return 0x0800u;
+		if (strcmp(v, "7.6.1") == 0) return 0x0761u;
+		if (strcmp(v, "7.6") == 0)   return 0x0760u;
+		if (strcmp(v, "7.5.5") == 0) return 0x0755u;
+		if (strcmp(v, "7.5") == 0)   return 0x0750u;
+		if (strcmp(v, "7.1") == 0)   return 0x0710u;
+		if (strcmp(v, "7.0.1") == 0) return 0x0701u;
+		if (strcmp(v, "7.0") == 0)   return 0x0700u;
+		if (strcmp(v, "6.0.8") == 0) return 0x0608u;
+		if (strcmp(v, "6.0.7") == 0) return 0x0607u;
+		if (strcmp(v, "6.0.5") == 0) return 0x0605u;
+		if (strcmp(v, "6.0.4") == 0) return 0x0604u;
+		if (strcmp(v, "6.0.2") == 0) return 0x0602u;
+		if (strcmp(v, "6.0") == 0)   return 0x0600u;
+		if (strcmp(v, "5.1") == 0)   return 0x0510u;
+		if (strcmp(v, "5.0") == 0)   return 0x0500u;
+		if (strcmp(v, "4.2") == 0)   return 0x0420u;
+		if (strcmp(v, "4.1") == 0)   return 0x0410u;
+		if (strcmp(v, "4.0") == 0)   return 0x0400u;
+		if (strcmp(v, "3.3") == 0)   return 0x0330u;
+		if (strcmp(v, "3.2") == 0)   return 0x0320u;
+		if (strcmp(v, "3.0") == 0)   return 0x0300u;
+		if (strcmp(v, "2.0") == 0)   return 0x0200u;
+		if (strcmp(v, "1.1") == 0)   return 0x0110u;
+		if (strcmp(v, "1.0") == 0)   return 0x0100u;
+		if (strcmp(v, "0.97") == 0)  return 0x0097u;
+		if (strcmp(v, "0.85") == 0)  return 0x0085u;
+		if (v[0] == '0' && (v[1] == 'x' || v[1] == 'X')) {
+			return (uint32_t)strtoul(v, NULL, 16);
+		}
+	}
+	return 0x0701u; /* default System 7.0.1 */
+}
+
+static uint32_t classic_gestalt_machinetype(void) {
+	char *m = getenv("CLASSIC68K_MACHINE_TYPE");
+	if (m) {
+		if (strcasecmp(m, "128k") == 0)      return 1u;
+		if (strcasecmp(m, "512k") == 0)      return 2u;
+		if (strcasecmp(m, "plus") == 0)      return 3u;
+		if (strcasecmp(m, "se") == 0)        return 4u;
+		if (strcasecmp(m, "ii") == 0)        return 6u;
+		if (strcasecmp(m, "iicx") == 0)      return 8u;
+		if (strcasecmp(m, "iici") == 0)      return 11u;
+		if (strcasecmp(m, "se30") == 0)      return 9u;
+		if (strcasecmp(m, "pb100") == 0)     return 19u;
+		if (strcasecmp(m, "pb170") == 0)     return 24u;
+		if (strcasecmp(m, "quadra800") == 0) return 39u;
+		if (strcasecmp(m, "performa600") == 0) return 55u;
+		if (strcasecmp(m, "powermac601") == 0) return 75u;
+		if (strcasecmp(m, "g4") == 0)        return 406u;
+		if (m[0] == '0' && (m[1] == 'x' || m[1] == 'X')) {
+			return (uint32_t)strtoul(m, NULL, 16);
+		}
+		return (uint32_t)strtoul(m, NULL, 10);
+	}
+	return 39u; /* default: Quadra 800 */
+}
+
+static uint32_t classic_gestalt_ram_size(int is_physical) {
+	char *r = getenv("CLASSIC68K_RAM_SIZE");
+	if (r) {
+		return (uint32_t)strtoul(r, NULL, 0);
+	}
+	uint32_t mtype = classic_gestalt_machinetype();
+	switch (mtype) {
+	case 1:  return 128u * 1024u;          /* 128K */
+	case 2:  return 512u * 1024u;          /* 512K */
+	case 3:  return 4u * 1024u * 1024u;    /* Plus: 4MB */
+	case 4:  return 4u * 1024u * 1024u;    /* SE: 4MB */
+	case 6:  return 8u * 1024u * 1024u;    /* Mac II: 8MB */
+	case 8:  return 8u * 1024u * 1024u;    /* IIcx: 8MB */
+	case 9:  return 8u * 1024u * 1024u;    /* SE/30: 8MB */
+	case 11: return 32u * 1024u * 1024u;   /* IIci: 32MB */
+	case 19: return 8u * 1024u * 1024u;    /* PB 100: 8MB */
+	case 24: return 8u * 1024u * 1024u;    /* PB 170: 8MB */
+	case 39: return 136u * 1024u * 1024u;  /* Quadra 800: 136MB */
+	case 55: return 32u * 1024u * 1024u;   /* Performa 600: 32MB */
+	case 75: return 256u * 1024u * 1024u;  /* PowerMac 601: 256MB */
+	case 406: return 512u * 1024u * 1024u; /* G4: 512MB */
+	default: return 64u * 1024u * 1024u;   /* default 64MB */
+	}
+}
+
+static uint32_t classic_gestalt_has_color_qd(void) {
+	uint32_t mtype = classic_gestalt_machinetype();
+	if (mtype == 1 || mtype == 2 || mtype == 3 || mtype == 4 || mtype == 19) {
+		return 0;
+	}
+	return 1;
+}
+
 static int trap_index_from_word(uint16_t trap_word) {
 	/* For the initial profile: the trap word's low byte is the index into
 	   the bridge's PPC function table.  This matches how classic Mac OS
@@ -1116,26 +1219,28 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
-	/* Gestalt trap (CLASSIC: headless stub, returns system info based on D0 selector).
+	/* Gestalt trap (CLASSIC: headless stub, returns system info based on D0 selector.
+	   Supports configurable system version via CLASSIC68K_SYS_VERSION env var
+	   from System 0.85 up to System 9.2.2).
 	   Common selectors:
 	   - gestaltSysVersion (0x0000): system version
 	   - gestaltHasColorQD (0x2000): color QuickDraw available
 	   - gestaltMachineType (0x0001): machine type
-	   - gestaltSystemVersion (0x0000): same as gestaltSysVersion */
+	   - gestaltSystemVersion (0x0002): same as gestaltSysVersion */
 	switch (word) {
 	case 0xABAD:   /* Gestalt */
 		switch (r->d[0]) {
 		case 0x0000:   /* gestaltSysVersion */
-			r->d[0] = 0x0701;   /* System 7.0.1 */
+			r->d[0] = classic_gestalt_version();
 			break;
 		case 0x2000:   /* gestaltHasColorQD */
 			r->d[0] = 1;   /* has Color QuickDraw */
 			break;
 		case 0x0001:   /* gestaltMachineType */
-			r->d[0] = 0;   /* unknown machine */
+			r->d[0] = classic_gestalt_machinetype();
 			break;
 		case 0x0002:   /* gestaltSystemVersion */
-			r->d[0] = 0x0701;
+			r->d[0] = classic_gestalt_version();
 			break;
 		default:
 			r->d[0] = 0;
@@ -1528,10 +1633,13 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		return 0;
 	case 0xABAD:   /* Gestalt: headless stub. Returns system info based on D0 selector. */
-		/* Return common values: system version = 7.0.1 (0x0701), has Color QD = 1 */
 		switch (r->d[0]) {
 		case 0x0000:   /* gestaltSysVersion */
-			r->d[0] = 0x0701;   /* System 7.0.1 */
+		case 0x0002:   /* gestaltSystemVersion */
+			r->d[0] = classic_gestalt_version();
+			break;
+		case 0x0001:   /* gestaltMachineType */
+			r->d[0] = classic_gestalt_machinetype();
 			break;
 		case 0x2000:   /* gestaltHasColorQD */
 			r->d[0] = 1;
