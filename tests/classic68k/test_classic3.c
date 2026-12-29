@@ -700,7 +700,7 @@ static int test_quickdraw_window_event(void) {
 	regs.d[1] = title_ptr;
 	regs.d[2] = 1;              /* visible */
 	regs.d[3] = 0;              /* procID */
-	if (classic_dispatch_trap(&ctx, 0xA93Du, &result) != 0) {
+	if (classic_dispatch_trap(&ctx, 0xA913u, &result) != 0) {
 		fprintf(stderr, "FAIL: classic_dispatch_trap NewWindow\n");
 		g_failures++;
 		return g_failures;

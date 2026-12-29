@@ -1410,7 +1410,7 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
         uint16_t w = (uint16_t)ld16(pc);
         if (getenv("CLASSIC68K_TRACE_CPU")) {
             static int trace_n = 0;
-            if (trace_n < 60) {
+            if (trace_n < 200) {
                 fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A1=0x%08x A2=0x%08x A5=0x%08x A7=0x%08x\n",
                     trace_n, pc, w, r->d[0], r->a[0], r->a[1], r->a[2], r->a[5], r->a[7]);
                 trace_n++;

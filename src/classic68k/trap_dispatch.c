@@ -43,9 +43,74 @@ static int trap_index_from_word(uint16_t trap_word) {
 	return trap_word & 0xFFu;
 }
 
+/* Old-style (pre-System 7) Toolbox trap words -> System 7 trap numbers.
+   Classic MPW C / Think C apps emit these older numbers; the Trap Manager
+   normally maps them to the System 7 equivalents. */
+static uint16_t normalize_trap(uint16_t w) {
+	switch (w) {
+	/* QuickDraw */
+	case 0xA86E: return 0xA000;  /* InitGraf */
+	case 0xA86F: return 0xA005;  /* OpenPort */
+	case 0xA873: return 0xA006;  /* SetPort */
+	case 0xA874: return 0xA007;  /* GetPort */
+	case 0xA883: return 0xA8DD;  /* DrawChar */
+	case 0xA884: return 0xA00F;  /* DrawString */
+	case 0xA885: return 0xA8DE;  /* DrawText */
+	case 0xA887: return 0xA8EF;  /* TextFont */
+	case 0xA888: return 0xA8F1;  /* TextFace */
+	case 0xA88A: return 0xA8F0;  /* TextSize */
+	case 0xA891: return 0xA83C;  /* LineTo */
+	case 0xA893: return 0xA83A;  /* MoveTo */
+	case 0xA8A1: return 0xA841;  /* FrameRect */
+	case 0xA8A2: return 0xA842;  /* PaintRect */
+	case 0xA8A3: return 0xA843;  /* EraseRect */
+	/* Event Manager */
+	case 0xA860: return 0xA011;  /* WaitNextEvent */
+	case 0xA970: return 0xA001;  /* GetNextEvent */
+	case 0xA971: return 0xA010;  /* EventAvail */
+	case 0xA972: return 0xA012;  /* GetMouse */
+	case 0xA975: return 0xA016;  /* TickCount */
+	/* Window Manager */
+	case 0xA912: return 0xA96A;  /* InitWindows */
+	case 0xA913: return 0xA93D;  /* NewWindow */
+	case 0xA915: return 0xA950;  /* ShowWindow */
+	case 0xA916: return 0xA93B;  /* HideWindow */
+	case 0xA919: return 0xA953;  /* GetWTitle */
+	case 0xA91A: return 0xA951;  /* SetWTitle */
+	case 0xA91C: return 0xA94C;  /* HiliteWindow */
+	case 0xA91F: return 0xA93C;  /* SelectWindow */
+	case 0xA921: return 0xA944;  /* SendBehind */
+	case 0xA92D: return 0xA93E;  /* CloseWindow */
+	/* Menu Manager: old-style numbers are the System 7 numbers shifted. */
+	case 0xA937: return 0xA936;  /* DrawMenuBar */
+	case 0xA93C: return 0xA934;  /* SetMenuBar */
+	case 0xA93D: return 0xA97E;  /* MenuSelect (stub) */
+	case 0xA93E: return 0xA97F;  /* MenuKey (stub) */
+	case 0xA939: return 0xA944;  /* EnableItem (approx) */
+	case 0xA93A: return 0xA945;  /* DisableItem (approx) */
+	/* Memory Manager */
+	case 0xA11E: return 0xA07D;  /* NewPtr */
+	case 0xA01F: return 0xA07E;  /* DisposePtr */
+	case 0xA122: return 0xA9E2;  /* NewHandle */
+	case 0xA023: return 0xA9E3;  /* DisposeHandle */
+	case 0xA024: return 0xA9E5;  /* SetHandleSize */
+	case 0xA025: return 0xA9E4;  /* GetHandleSize */
+	case 0xA029: return 0xA060;  /* HLock */
+	case 0xA02A: return 0xA061;  /* HUnlock */
+	case 0xA02B: return 0xA9E7;  /* EmptyHandle */
+	/* Resource Manager */
+	case 0xA994: return 0xA9AF;  /* CurResFile */
+	case 0xA99C: return 0xA9A3;  /* CountResources */
+	case 0xA9A3: return 0xA9A6;  /* ReleaseResource */
+	default: return w;
+	}
+}
+
 int classic_dispatch_trap(struct classic_dispatch_ctx *ctx,
 	uint16_t trap_word, enum classic_dispatch_result *result) {
 	if (!ctx || !ctx->m68k || !result) return -1;
+
+	trap_word = normalize_trap(trap_word);
 
 	struct classic68k_trap_entry entry;
 	int found = classic68k_trap_lookup(trap_word, &entry);
@@ -715,6 +780,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 	/* Menu Manager traps (CLASSIC: headless stubs plus Carbon front end). */
 	switch (word) {
+	case 0xA96A:   /* InitWindows: initialize Window Manager / front end. */
+		classic_carbon_init();
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA930:   /* InitMenus: no args. */
 		classic_carbon_init();
 		r->d[0] = 0;
@@ -1324,11 +1394,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		if (type == 0 && mem_mapped(sp, 8)) {
 			type = ld32(sp + 4);
 			id = (int16_t)ld16(sp);
-			/* Pascal-style trap: pop 6 bytes of args, push the 4-byte
-			   Handle result on the stack (caller pops it with (SP)+). */
+			/* Pascal-style trap: pop the 6 bytes of arguments and write
+			   the returned Handle into the caller's 4-byte result slot
+			   at the new SP (caller pops it with MOVEA.L (SP)+). */
 			uint32_t new_sp = (sp + 6) & ~1u;
 			classic_res_getresource(r, type, id);
-			new_sp -= 4;
 			st32(new_sp, r->a[0]);
 			if (r->sr & 0x2000) r->ssp = new_sp; else r->usp = new_sp;
 			r->a[7] = new_sp;

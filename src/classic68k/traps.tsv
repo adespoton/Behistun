@@ -382,6 +382,7 @@
 
 # Menu Manager (CLASSIC: headless stubs)
 0xA930	InitMenus	CLASSIC	initializes menu bar (headless stub)
+0xA96A	InitWindows	CLASSIC	initializes Window Manager and Carbon front end
 0xA931	NewMenu	CLASSIC	creates an empty menu (headless stub)
 0xA932	DisposeMenu	CLASSIC	disposes a menu (headless stub)
 0xA934	SetMenuBar	CLASSIC	installs menu bar (headless stub)
