@@ -1175,5 +1175,13 @@
 0xADFD	UncategorizedCFM	CLASSIC	headless stub
 0xADFE	UncategorizedCFM	CLASSIC	headless stub
 0xADFF	UncategorizedCFM	CLASSIC	headless stub
+
+# Newly discovered traps from Batch 11 survey (apps 2630-3130) (CLASSIC: headless stubs)
+0xA198	HWPriv	CLASSIC	hardware privacy trap (OS)
+0xA1E8	UncategorizedOS	CLASSIC	headless stub
+0xA308	UncategorizedOS	CLASSIC	headless stub
+0xA500	UncategorizedSound	CLASSIC	headless stub
+0xA647	UncategorizedSound	CLASSIC	headless stub
+0xA886	TextWidth	CLASSIC	measures text width (QuickDraw)
 0xAFE4	UncategorizedCFM	CLASSIC	headless stub
 0xAFEA	UncategorizedCFM	CLASSIC	headless stub

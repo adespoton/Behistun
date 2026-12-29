@@ -1479,6 +1479,33 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 			return 0;
 		}
 
+	/* ---- Batch 11 OS traps: D0 only ---- */
+	switch (word) {
+		case 0xA198:   /* HWPriv: hardware privacy trap. */
+		case 0xA1E8:   /* Uncategorized OS trap. */
+		case 0xA308:   /* Uncategorized OS trap. */
+			r->d[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 11 Sound traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA500:   /* Uncategorized Sound trap. */
+		case 0xA647:   /* Uncategorized Sound trap. */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+	/* ---- Batch 11 Toolbox traps: D0 + A0 ---- */
+	switch (word) {
+		case 0xA886:   /* TextWidth: measure text width (QuickDraw). */
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+
+
 
 
 
