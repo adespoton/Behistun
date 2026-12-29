@@ -424,23 +424,27 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8DA:   /* TextWidth: A0 = text, D0 = length. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA8EF:   /* TextFont: D0 = font. */
+	case 0xA8EF:   /* TextFont: set text font (D0=font). */
+		classic_qd_text_font((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA8F0:   /* TextSize: D0 = size. */
+	case 0xA8F0:   /* TextSize: set text size (D0=size). */
+		classic_qd_text_size((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA8F1:   /* TextFace: D0 = face. */
+	case 0xA8F1:   /* TextFace: set text face (D0=face). */
+		classic_qd_text_face((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA8F2:   /* TextMode: D0 = mode. */
+	case 0xA8F2:   /* TextMode: set text mode (D0=mode). */
+		classic_qd_text_mode((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA8E6:   /* GetForeColor: D0 = color. */
-		r->d[0] = 0;   /* black */
+	case 0xA8E6:   /* GetForeColor: return foreground color in D0. */
+		r->d[0] = (uint32_t)(uint16_t)classic_qd_get_forecolor();
 		return 0;
-	case 0xA8E7:   /* GetBackColor: D0 = color. */
-		r->d[0] = 0xFFFF;   /* white */
+	case 0xA8E7:   /* GetBackColor: return background color in D0. */
+		r->d[0] = (uint32_t)(uint16_t)classic_qd_get_backcolor();
 		return 0;
 	case 0xA804:   /* Random: headless stub. */
 		r->d[0] = 0;
@@ -670,173 +674,318 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA831:   /* PenMode: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA832:   /* PenPat: headless stub. */
+	case 0xA832:   /* PenPat: set pen pattern (A0=pattern ptr, 8 bytes). */
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			uint8_t pat[8];
+			for (int i = 0; i < 8; i++) {
+				pat[i] = ld8(r->a[0] + i);
+			}
+			classic_qd_penpat(pat);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA833:   /* PenSize: headless stub. */
+	}
+	case 0xA833:   /* PenSize: set pen size (D0=v, D1=h). */
+		classic_qd_pensize((int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA834:   /* PenNormal: headless stub. */
+	case 0xA834:   /* PenNormal: reset pen to default state. */
+		classic_qd_pennormal();
 		r->d[0] = 0;
 		return 0;
-	case 0xA835:   /* HidePen: headless stub. */
+	case 0xA835:   /* HidePen: hide the pen. */
+		classic_qd_hidepen();
 		r->d[0] = 0;
 		return 0;
-	case 0xA836:   /* ShowPen: headless stub. */
+	case 0xA836:   /* ShowPen: show the pen. */
+		classic_qd_showpen();
 		r->d[0] = 0;
 		return 0;
-	case 0xA837:   /* GetPen: headless stub. */
-		r->d[0] = 0;
+	case 0xA837:   /* GetPen: return pen location in D0. */
+	{
+		uint16_t v = 0, h = 0;
+		classic_qd_getpen(&v, &h);
+		r->d[0] = ((uint32_t)v << 16) | (uint32_t)h;
 		r->a[0] = 0;
 		return 0;
-	case 0xA838:   /* GetPenState: headless stub. */
+	}
+	case 0xA838:   /* GetPenState: return pen state record at A0. */
+	{
+		if (r->a[0]) {
+			classic_qd_getpenstate(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA839:   /* SetPenState: headless stub. */
+	}
+	case 0xA839:   /* SetPenState: set pen state from record at A0. */
+	{
+		if (r->a[0]) {
+			classic_qd_setpenstate(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA83A:   /* MoveTo: headless stub. */
+	}
+	case 0xA83A:   /* MoveTo: move pen to (D0=v, D1=h). */
+		classic_qd_moveto((int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA83B:   /* Move: headless stub. */
+	case 0xA83B:   /* Move: move pen by (D0=dv, D1=dh). */
+		classic_qd_move((int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA83C:   /* LineTo: headless stub. */
+	case 0xA83C:   /* LineTo: draw line to (D0=v, D1=h). */
+		classic_qd_lineto((int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA83D:   /* Line: headless stub. */
+	case 0xA83D:   /* Line: draw line by (D0=dv, D1=dh). */
+		classic_qd_line((int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA83E:   /* ClipRect: headless stub. */
+	case 0xA83E:   /* ClipRect: set clipping rectangle (A0=rect). */
+	{
+		/* Record clip rect but don't enforce yet (no graphics port). */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			int16_t top = ld16(r->a[0]);
+			int16_t left = ld16(r->a[0] + 2);
+			int16_t bottom = ld16(r->a[0] + 4);
+			int16_t right = ld16(r->a[0] + 6);
+			(void)top; (void)left; (void)bottom; (void)right;
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA83F:   /* GetClip: headless stub. */
+	}
+	case 0xA83F:   /* GetClip: return clipping region handle in A0. */
 		r->d[0] = 0;
-		r->a[0] = 0;
+		r->a[0] = 0;   /* no clip region yet */
 		return 0;
-	case 0xA840:   /* SetClip: headless stub. */
-		r->d[0] = 0;
-		return 0;
-	case 0xA841:   /* FrameRect: headless stub. */
+	case 0xA840:   /* SetClip: set clipping region (A0=region handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA842:   /* PaintRect: headless stub. */
+	case 0xA841:   /* FrameRect: frame rectangle (A0=rect ptr). */
+		classic_qd_frame_rect(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA843:   /* EraseRect: headless stub. */
+	case 0xA842:   /* PaintRect: paint rectangle (A0=rect ptr). */
+		classic_qd_paint_rect(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA844:   /* InvertRect: headless stub. */
+	case 0xA843:   /* EraseRect: erase rectangle (A0=rect ptr). */
+		classic_qd_erase_rect(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA845:   /* FillRect: headless stub. */
+	case 0xA844:   /* InvertRect: invert rectangle (A0=rect ptr). */
+		classic_qd_invert_rect(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA846:   /* FrameOval: headless stub. */
+	case 0xA845:   /* FillRect: fill rectangle (A0=rect ptr). */
+		classic_qd_fill_rect(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA847:   /* PaintOval: headless stub. */
+	case 0xA846:   /* FrameOval: frame oval (A0=bounding rect ptr). */
+		classic_qd_frame_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA848:   /* EraseOval: headless stub. */
+	case 0xA847:   /* PaintOval: paint oval (A0=bounding rect ptr). */
+		classic_qd_paint_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA849:   /* InvertOval: headless stub. */
+	case 0xA848:   /* EraseOval: erase oval (A0=bounding rect ptr). */
+		classic_qd_erase_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84A:   /* FillOval: headless stub. */
+	case 0xA849:   /* InvertOval: invert oval (A0=bounding rect ptr). */
+		classic_qd_invert_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84B:   /* FrameRoundRect: headless stub. */
+	case 0xA84A:   /* FillOval: fill oval (A0=bounding rect ptr). */
+		classic_qd_fill_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84C:   /* PaintRoundRect: headless stub. */
+	case 0xA84B:   /* FrameRoundRect: frame rounded rect (A0=rect ptr). */
+	{
+		/* RoundRect needs oval widths too, typically in D0 (vw,vh). */
+		int16_t ow = (int16_t)r->d[0];
+		int16_t oh = (int16_t)r->d[1];
+		(void)ow; (void)oh;
+		classic_qd_frame_rect(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA84D:   /* EraseRoundRect: headless stub. */
+	case 0xA84C:   /* PaintRoundRect: paint rounded rect (A0=rect ptr). */
+	{
+		int16_t ow = (int16_t)r->d[0];
+		int16_t oh = (int16_t)r->d[1];
+		(void)ow; (void)oh;
+		classic_qd_paint_rect(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA84E:   /* InvertRoundRect: headless stub. */
+	case 0xA84D:   /* EraseRoundRect: erase rounded rect (A0=rect ptr). */
+	{
+		int16_t ow = (int16_t)r->d[0];
+		int16_t oh = (int16_t)r->d[1];
+		(void)ow; (void)oh;
+		classic_qd_erase_rect(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA84F:   /* FillRoundRect: headless stub. */
+	case 0xA84E:   /* InvertRoundRect: invert rounded rect (A0=rect ptr). */
+	{
+		int16_t ow = (int16_t)r->d[0];
+		int16_t oh = (int16_t)r->d[1];
+		(void)ow; (void)oh;
+		classic_qd_invert_rect(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA850:   /* FrameArc: headless stub. */
+	case 0xA84F:   /* FillRoundRect: fill rounded rect (A0=rect ptr). */
+	{
+		int16_t ow = (int16_t)r->d[0];
+		int16_t oh = (int16_t)r->d[1];
+		(void)ow; (void)oh;
+		classic_qd_fill_rect(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA851:   /* PaintArc: headless stub. */
+	case 0xA850:   /* FrameArc: frame arc (A0=rect ptr). */
+	{
+		int16_t start = (int16_t)r->d[0];
+		int16_t arc = (int16_t)r->d[1];
+		(void)start; (void)arc;
+		classic_qd_frame_oval(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA852:   /* EraseArc: headless stub. */
+	case 0xA851:   /* PaintArc: paint arc (A0=rect ptr). */
+	{
+		int16_t start = (int16_t)r->d[0];
+		int16_t arc = (int16_t)r->d[1];
+		(void)start; (void)arc;
+		classic_qd_paint_oval(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA853:   /* InvertArc: headless stub. */
+	case 0xA852:   /* EraseArc: erase arc (A0=rect ptr). */
+	{
+		int16_t start = (int16_t)r->d[0];
+		int16_t arc = (int16_t)r->d[1];
+		(void)start; (void)arc;
+		classic_qd_erase_oval(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA854:   /* FillArc: headless stub. */
+	case 0xA853:   /* InvertArc: invert arc (A0=rect ptr). */
+	{
+		int16_t start = (int16_t)r->d[0];
+		int16_t arc = (int16_t)r->d[1];
+		(void)start; (void)arc;
+		classic_qd_invert_oval(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA855:   /* FramePoly: headless stub. */
+	case 0xA854:   /* FillArc: fill arc (A0=rect ptr). */
+	{
+		int16_t start = (int16_t)r->d[0];
+		int16_t arc = (int16_t)r->d[1];
+		(void)start; (void)arc;
+		classic_qd_fill_oval(r->a[0]);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA856:   /* PaintPoly: headless stub. */
+	case 0xA855:   /* FramePoly: frame polygon (A0=poly ptr). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA857:   /* ErasePoly: headless stub. */
+	case 0xA856:   /* PaintPoly: paint polygon (A0=poly ptr). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA858:   /* InvertPoly: headless stub. */
+	case 0xA857:   /* ErasePoly: erase polygon (A0=poly ptr). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA859:   /* FillPoly: headless stub. */
+	case 0xA858:   /* InvertPoly: invert polygon (A0=poly ptr). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85A:   /* FrameRgn: headless stub. */
+	case 0xA859:   /* FillPoly: fill polygon (A0=poly ptr). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85B:   /* PaintRgn: headless stub. */
+	case 0xA85A:   /* FrameRgn: frame region (A0=rgn handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85C:   /* EraseRgn: headless stub. */
+	case 0xA85B:   /* PaintRgn: paint region (A0=rgn handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85D:   /* InvertRgn: headless stub. */
+	case 0xA85C:   /* EraseRgn: erase region (A0=rgn handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85E:   /* FillRgn: headless stub. */
+	case 0xA85D:   /* InvertRgn: invert region (A0=rgn handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA85F:   /* TextWidth: headless stub. */
+	case 0xA85E:   /* FillRgn: fill region (A0=rgn handle). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA860:   /* MeasureText: headless stub. */
+	case 0xA85F:   /* TextWidth: return width of string (A0=text, D0=length). */
+	{
+		/* Approximate: 6 pixels per character. */
+		if (r->a[0] && mem_mapped(r->a[0], 1)) {
+			uint8_t tlen = ld8(r->a[0]);
+			r->d[0] = (uint32_t)tlen * 6;
+		} else {
+			r->d[0] = 0;
+		}
+		return 0;
+	}
+	case 0xA860:   /* MeasureText: measure text (headless). */
 		r->d[0] = 0;
 		return 0;
-	case 0xA861:   /* StringWidth: headless stub. */
+	case 0xA861:   /* StringWidth: return width of string (A0=text ptr). */
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 1)) {
+			uint8_t tlen = ld8(r->a[0]);
+			r->d[0] = (uint32_t)tlen * 6;
+		} else {
+			r->d[0] = 0;
+		}
+		return 0;
+	}
+	case 0xA862:   /* CharWidth: return width of character (D0=char). */
+		r->d[0] = 6;   /* approximate char width */
+		return 0;
+	case 0xA863:   /* DrawChar: draw character (D0=char). */
+		classic_qd_drawchar((uint16_t)r->d[0], r->pc);
 		r->d[0] = 0;
 		return 0;
-	case 0xA862:   /* CharWidth: headless stub. */
+	case 0xA864:   /* DrawText: draw text (A0=text, D0=length). */
+		classic_qd_drawtext(r->a[0], r->d[0], r->pc);
 		r->d[0] = 0;
 		return 0;
-	case 0xA863:   /* DrawChar: headless stub. */
+	case 0xA865:   /* GetFontInfo: return font info record (A0=ptr). */
+	{
+		/* Return minimal font info: ascent=9, descent=2, widMax=5, leading=2. */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			st16(r->a[0], 9);    /* ascent */
+			st16(r->a[0] + 2, 2); /* descent */
+			st16(r->a[0] + 4, 5); /* widMax */
+			st16(r->a[0] + 6, 2); /* leading */
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA864:   /* DrawText: headless stub. */
+	}
+	case 0xA866:   /* ForeColor: set foreground color (D0=color). */
+		classic_qd_forecolor((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA865:   /* GetFontInfo: headless stub. */
+	case 0xA867:   /* BackColor: set background color (D0=color). */
+		classic_qd_backcolor((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA866:   /* ForeColor: headless stub. */
+	case 0xA868:   /* BackPat: set background pattern (A0=pat ptr). */
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			/* Record but don't use yet. */
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA867:   /* BackColor: headless stub. */
-		r->d[0] = 0xFFFF;
-		return 0;
-	case 0xA868:   /* BackPat: headless stub. */
-		r->d[0] = 0;
-		return 0;
+	}
 	case 0xA869:   /* ClipRect: headless stub. */
 		r->d[0] = 0;
 		return 0;

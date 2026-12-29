@@ -67,10 +67,36 @@ extern "C" {
 
 /* QuickDraw drawing operation record (headless log). */
 struct classic_qd_draw_op {
-	uint32_t type;   /* 0=DrawString, 1=DrawText, 2=DrawChar */
+	uint32_t type;   /* 0=DrawString, 1=DrawText, 2=DrawChar, 3=FrameRect,
+	                  4=PaintRect, 5=EraseRect, 6=InvertRect, 7=FillRect,
+	                  8=FrameOval, 9=PaintOval, 10=EraseOval, 11=InvertOval,
+	                  12=FillOval, 13=LineTo, 14=MoveTo */
 	char   text[256];
 	uint32_t len;
 	uint32_t pc;     /* trap PC for tracing */
+	int16_t  rect[4]; /* rectangle for shape operations */
+	int16_t  pt[2];   /* point for point operations */
+};
+
+/* QuickDraw pen state. */
+struct classic_qd_pen_state {
+	int16_t  loc_v;   /* pen vertical location */
+	int16_t  loc_h;   /* pen horizontal location */
+	int16_t  size_v;  /* pen size vertical */
+	int16_t  size_h;  /* pen size horizontal */
+	int16_t  mode;    /* pen mode (pattern transfer mode) */
+	uint8_t  pat[8];  /* pen pattern (8 bytes) */
+	int      visible; /* pen visibility (1 = visible, 0 = hidden) */
+};
+
+/* QuickDraw graphics state. */
+struct classic_qd_graf_state {
+	int16_t  fg_color;   /* foreground color */
+	int16_t  bg_color;   /* background color */
+	int16_t  txt_font;   /* text font */
+	int16_t  txt_size;   /* text size */
+	int16_t  txt_face;   /* text face (style) */
+	int16_t  txt_mode;   /* text mode */
 };
 
 /* Maximum tracked windows and drawing operations. */
@@ -82,6 +108,128 @@ int classic_qd_init(void);
 
 /* Shut down: free all window records and clear drawing log. */
 void classic_qd_shutdown(void);
+
+/* ---- QuickDraw pen and graphics state ---- */
+
+/* Get pen location.  Returns v in D0 low word, h in D0 high word. */
+int classic_qd_getpen(uint16_t *v_out, uint16_t *h_out);
+
+/* Set pen location. */
+int classic_qd_setpen(int16_t v, int16_t h);
+
+/* Move pen to absolute location. */
+int classic_qd_moveto(int16_t v, int16_t h);
+
+/* Move pen by delta. */
+int classic_qd_move(int16_t dv, int16_t dh);
+
+/* Draw line to absolute location. */
+int classic_qd_lineto(int16_t v, int16_t h);
+
+/* Draw line by delta. */
+int classic_qd_line(int16_t dv, int16_t dh);
+
+/* Set pen size. */
+int classic_qd_pensize(int16_t v, int16_t h);
+
+/* Set pen mode. */
+int classic_qd_penmode(int16_t mode);
+
+/* Set pen pattern. */
+int classic_qd_penpat(const uint8_t *pat);
+
+/* Set pen normal (default size, mode, pattern). */
+int classic_qd_pennormal(void);
+
+/* Hide pen. */
+int classic_qd_hidepen(void);
+
+/* Show pen. */
+int classic_qd_showpen(void);
+
+/* Get pen state (size, mode, pattern, location). */
+int classic_qd_getpenstate(uint32_t state_ptr);
+
+/* Set pen state. */
+int classic_qd_setpenstate(uint32_t state_ptr);
+
+/* Set foreground color. */
+int classic_qd_forecolor(int16_t color);
+
+/* Set background color. */
+int classic_qd_backcolor(int16_t color);
+
+/* Get foreground color. */
+int16_t classic_qd_get_forecolor(void);
+
+/* Get background color. */
+int16_t classic_qd_get_backcolor(void);
+
+/* Set text font. */
+int classic_qd_text_font(int16_t font);
+
+/* Set text size. */
+int classic_qd_text_size(int16_t size);
+
+/* Set text face (style). */
+int classic_qd_text_face(int16_t face);
+
+/* Set text mode. */
+int classic_qd_text_mode(int16_t mode);
+
+/* ---- QuickDraw shape drawing ---- */
+
+/* Frame rectangle.  A0 = rect ptr. */
+int classic_qd_frame_rect(uint32_t rect_ptr);
+
+/* Paint rectangle.  A0 = rect ptr. */
+int classic_qd_paint_rect(uint32_t rect_ptr);
+
+/* Erase rectangle.  A0 = rect ptr. */
+int classic_qd_erase_rect(uint32_t rect_ptr);
+
+/* Invert rectangle.  A0 = rect ptr. */
+int classic_qd_invert_rect(uint32_t rect_ptr);
+
+/* Fill rectangle.  A0 = rect ptr. */
+int classic_qd_fill_rect(uint32_t rect_ptr);
+
+/* Frame oval.  A0 = rect ptr (bounding rect). */
+int classic_qd_frame_oval(uint32_t rect_ptr);
+
+/* Paint oval.  A0 = rect ptr (bounding rect). */
+int classic_qd_paint_oval(uint32_t rect_ptr);
+
+/* Erase oval.  A0 = rect ptr (bounding rect). */
+int classic_qd_erase_oval(uint32_t rect_ptr);
+
+/* Invert oval.  A0 = rect ptr (bounding rect). */
+int classic_qd_invert_oval(uint32_t rect_ptr);
+
+/* Fill oval.  A0 = rect ptr (bounding rect). */
+int classic_qd_fill_oval(uint32_t rect_ptr);
+
+/* ---- Public accessors ---- */
+
+/* Return the front window pointer (0 if none). */
+uint32_t classic_qd_front_window(void);
+
+/* Return pen location (v in low word, h in high word). */
+uint32_t classic_qd_pen_location(void);
+
+/* Return pen size (v in low word, h in high word). */
+uint32_t classic_qd_pen_size(void);
+
+/* DrawString (0xA00F): draw a Pascal string at the current pen location. */
+int classic_qd_drawstring(uint32_t str_ptr, uint32_t pc);
+
+/* DrawText (0xA8DE): draw text with length. */
+int classic_qd_drawtext(uint32_t text_ptr, uint32_t length, uint32_t pc);
+
+/* DrawChar (0xA8DD): draw a single character. */
+int classic_qd_drawchar(uint16_t ch, uint32_t pc);
+
+/* ---- Window Manager ---- */
 
 /* NewWindow (0xA93D): create a window record in guest memory.
    Input:  A0 = storage (0 = allocate from heap), D0 = bounds rect pointer,
@@ -109,6 +257,8 @@ int classic_qd_getwtitle(uint32_t window_ptr, uint32_t title_buf, uint32_t *d0_o
 /* SetWTitle (0xA951): set window title from guest buffer. */
 int classic_qd_setwtitle(uint32_t window_ptr, uint32_t title_ptr);
 
+/* ---- Event Manager ---- */
+
 /* GetNextEvent (0xA001): return next event from queue (or nullEvent). */
 int classic_qd_getnextevent(uint32_t event_ptr, uint32_t *d0_out);
 
@@ -122,20 +272,8 @@ int classic_qd_eventavail(uint32_t event_ptr, uint32_t *d0_out);
 int classic_qd_post_event(uint16_t what, uint32_t message, uint32_t when,
 	uint32_t where, uint16_t modifiers);
 
-/* DrawString (0xA00F): draw a Pascal string at the current pen location. */
-int classic_qd_drawstring(uint32_t str_ptr, uint32_t pc);
-
-/* DrawText (0xA8DE): draw text with length. */
-int classic_qd_drawtext(uint32_t text_ptr, uint32_t length, uint32_t pc);
-
-/* DrawChar (0xA8DD): draw a single character. */
-int classic_qd_drawchar(uint16_t ch, uint32_t pc);
-
 /* Dump windows, events, and drawing log (for debugging/tracing). */
 void classic_qd_dump(FILE *out);
-
-/* Return the front window pointer (0 if none). */
-uint32_t classic_qd_front_window(void);
 
 #ifdef __cplusplus
 }

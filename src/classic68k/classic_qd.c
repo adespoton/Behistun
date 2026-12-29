@@ -49,6 +49,29 @@ static int g_qd_inited = 0;
 static uint32_t g_front_window = 0;
 
 /* ------------------------------------------------------------------ */
+/* QuickDraw pen and graphics state (stored in runtime memory). */
+
+/* Default pen pattern: all black (0xFF x 8). */
+static uint8_t g_pen_pat[8] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+
+static struct classic_qd_pen_state g_pen = {
+	0, 0,   /* loc_v, loc_h = (0,0) */
+	1, 1,   /* size_v, size_h = (1,1) */
+	0,      /* mode = srcOr */
+	{0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, /* pat = all black */
+	1       /* visible = 1 */
+};
+
+static struct classic_qd_graf_state g_graf = {
+	0,   /* fg_color = black */
+	1,   /* bg_color = white */
+	0,   /* txt_font = system font */
+	0,   /* txt_size = 0 (system) */
+	0,   /* txt_face = plain */
+	0    /* txt_mode = srcOr */
+};
+
+/* ------------------------------------------------------------------ */
 /* Event queue in guest memory. */
 
 /* Simple circular event queue stored in guest memory.  Each event record
@@ -172,6 +195,19 @@ int classic_qd_init(void) {
 	g_event_queue_allocated = 0;
 	g_ticks = 0;
 	g_n_draw_ops = 0;
+	/* Reset pen state to defaults. */
+	g_pen.loc_v = 0; g_pen.loc_h = 0;
+	g_pen.size_v = 1; g_pen.size_h = 1;
+	g_pen.mode = 0;
+	memcpy(g_pen.pat, g_pen_pat, 8);
+	g_pen.visible = 1;
+	/* Reset graphics state to defaults. */
+	g_graf.fg_color = 0;   /* black */
+	g_graf.bg_color = 1;   /* white */
+	g_graf.txt_font = 0;
+	g_graf.txt_size = 0;
+	g_graf.txt_face = 0;
+	g_graf.txt_mode = 0;
 	g_qd_inited = 1;
 	return 0;
 }
@@ -474,6 +510,334 @@ int classic_qd_drawchar(uint16_t ch, uint32_t pc) {
 	op->pc = pc;
 	op->text[0] = (char)(ch & 0xFF);
 	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* QuickDraw pen state. */
+
+int classic_qd_getpen(uint16_t *v_out, uint16_t *h_out) {
+	if (!g_qd_inited) return -1;
+	if (v_out) *v_out = g_pen.loc_v;
+	if (h_out) *h_out = g_pen.loc_h;
+	return 0;
+}
+
+int classic_qd_setpen(int16_t v, int16_t h) {
+	if (!g_qd_inited) return -1;
+	g_pen.loc_v = v;
+	g_pen.loc_h = h;
+	return 0;
+}
+
+int classic_qd_moveto(int16_t v, int16_t h) {
+	if (!g_qd_inited) return -1;
+	g_pen.loc_v = v;
+	g_pen.loc_h = h;
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 14; /* MoveTo */
+		op->pt[0] = v;
+		op->pt[1] = h;
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_move(int16_t dv, int16_t dh) {
+	if (!g_qd_inited) return -1;
+	g_pen.loc_v += dv;
+	g_pen.loc_h += dh;
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 14; /* MoveTo (after move) */
+		op->pt[0] = g_pen.loc_v;
+		op->pt[1] = g_pen.loc_h;
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_lineto(int16_t v, int16_t h) {
+	if (!g_qd_inited) return -1;
+	/* Record line from current pen to new location. */
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 13; /* LineTo */
+		op->pt[0] = g_pen.loc_v;
+		op->pt[1] = g_pen.loc_h;
+		op->rect[0] = v;   /* target v */
+		op->rect[1] = h;   /* target h */
+		op->pc = 0;
+	}
+	g_pen.loc_v = v;
+	g_pen.loc_h = h;
+	return 0;
+}
+
+int classic_qd_line(int16_t dv, int16_t dh) {
+	return classic_qd_lineto(g_pen.loc_v + dv, g_pen.loc_h + dh);
+}
+
+int classic_qd_pensize(int16_t v, int16_t h) {
+	if (!g_qd_inited) return -1;
+	g_pen.size_v = v;
+	g_pen.size_h = h;
+	return 0;
+}
+
+int classic_qd_penmode(int16_t mode) {
+	if (!g_qd_inited) return -1;
+	g_pen.mode = mode;
+	return 0;
+}
+
+int classic_qd_penpat(const uint8_t *pat) {
+	if (!g_qd_inited || !pat) return -1;
+	memcpy(g_pen.pat, pat, 8);
+	return 0;
+}
+
+int classic_qd_pennormal(void) {
+	if (!g_qd_inited) return -1;
+	g_pen.size_v = 1;
+	g_pen.size_h = 1;
+	g_pen.mode = 0;
+	memcpy(g_pen.pat, g_pen_pat, 8);
+	return 0;
+}
+
+int classic_qd_hidepen(void) {
+	if (!g_qd_inited) return -1;
+	g_pen.visible = 0;
+	return 0;
+}
+
+int classic_qd_showpen(void) {
+	if (!g_qd_inited) return -1;
+	g_pen.visible = 1;
+	return 0;
+}
+
+int classic_qd_getpenstate(uint32_t state_ptr) {
+	if (!g_qd_inited || !mem_mapped(state_ptr, 8)) return -1;
+	/* PenState record: size (4 bytes: v,h), mode (2 bytes), pat (8 bytes) */
+	st16(state_ptr, g_pen.size_v);
+	st16(state_ptr + 2, g_pen.size_h);
+	st16(state_ptr + 4, g_pen.mode);
+	for (int i = 0; i < 8; i++) {
+		st8(state_ptr + 6 + i, g_pen.pat[i]);
+	}
+	return 0;
+}
+
+int classic_qd_setpenstate(uint32_t state_ptr) {
+	if (!g_qd_inited || !mem_mapped(state_ptr, 8)) return -1;
+	g_pen.size_v = ld16(state_ptr);
+	g_pen.size_h = ld16(state_ptr + 2);
+	g_pen.mode = ld16(state_ptr + 4);
+	for (int i = 0; i < 8; i++) {
+		g_pen.pat[i] = ld8(state_ptr + 6 + i);
+	}
+	return 0;
+}
+
+int classic_qd_forecolor(int16_t color) {
+	if (!g_qd_inited) return -1;
+	g_graf.fg_color = color;
+	return 0;
+}
+
+int classic_qd_backcolor(int16_t color) {
+	if (!g_qd_inited) return -1;
+	g_graf.bg_color = color;
+	return 0;
+}
+
+int16_t classic_qd_get_forecolor(void) {
+	return g_graf.fg_color;
+}
+
+int16_t classic_qd_get_backcolor(void) {
+	return g_graf.bg_color;
+}
+
+int classic_qd_text_font(int16_t font) {
+	if (!g_qd_inited) return -1;
+	g_graf.txt_font = font;
+	return 0;
+}
+
+int classic_qd_text_size(int16_t size) {
+	if (!g_qd_inited) return -1;
+	g_graf.txt_size = size;
+	return 0;
+}
+
+int classic_qd_text_face(int16_t face) {
+	if (!g_qd_inited) return -1;
+	g_graf.txt_face = face;
+	return 0;
+}
+
+int classic_qd_text_mode(int16_t mode) {
+	if (!g_qd_inited) return -1;
+	g_graf.txt_mode = mode;
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* QuickDraw shape drawing. */
+
+static void qd_read_rect(uint32_t rect_ptr, int16_t rect[4]) {
+	if (rect_ptr && mem_mapped(rect_ptr, 8)) {
+		rect[0] = ld16(rect_ptr);     /* top */
+		rect[1] = ld16(rect_ptr + 2); /* left */
+		rect[2] = ld16(rect_ptr + 4); /* bottom */
+		rect[3] = ld16(rect_ptr + 6); /* right */
+	} else {
+		rect[0] = rect[1] = rect[2] = rect[3] = 0;
+	}
+}
+
+int classic_qd_frame_rect(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 3; /* FrameRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_paint_rect(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 4; /* PaintRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_erase_rect(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 5; /* EraseRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_invert_rect(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 6; /* InvertRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_fill_rect(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 7; /* FillRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_frame_oval(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 8; /* FrameOval */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_paint_oval(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 9; /* PaintOval */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_erase_oval(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 10; /* EraseOval */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_invert_oval(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 11; /* InvertOval */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_fill_oval(uint32_t rect_ptr) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 12; /* FillOval */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pc = 0;
+	}
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Public accessors. */
+
+uint32_t classic_qd_pen_location(void) {
+	return ((uint32_t)(uint16_t)g_pen.loc_v << 16) | (uint32_t)(uint16_t)g_pen.loc_h;
+}
+
+uint32_t classic_qd_pen_size(void) {
+	return ((uint32_t)(uint16_t)g_pen.size_v << 16) | (uint32_t)(uint16_t)g_pen.size_h;
 }
 
 void classic_qd_dump(FILE *out) {
