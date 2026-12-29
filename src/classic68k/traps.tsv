@@ -429,7 +429,7 @@
 0xA972	GetProcessInformation	CLASSIC	get process information (headless stub)
 0xA973	SetFrontProcess	CLASSIC	set front process (headless stub)
 0xA974	WakeUpProcess	CLASSIC	wake up process (headless stub)
-0xA975	SameProcess	CLASSIC	compare processes (headless stub)
+0xA975	TickCount	CLASSIC	return current tick count from low memory
 
 # Sound Manager (CLASSIC: headless stubs)
 0xA800	SoundLoad		CLASSIC	load sound resource (headless stub)
@@ -438,10 +438,10 @@
 0xA803	StopSound		CLASSIC	stop sound (headless stub)
 
 # Uncategorized OS/Toolbox stubs
-0xA01C	SetApplLimit	CLASSIC	set application heap limit (headless stub)
-0xA02D	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA01C	FreeMem	CLASSIC	return free space in heap (classic_mem bump allocator)
+0xA02D	SetApplLimit	CLASSIC	set application heap limit (low memory global)
 0xA032	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
-0xA04C	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA04C	CompactMem	CLASSIC	compact heap (no-op for bump allocator)
 0xA979	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
 0xA97B	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
 0xA992	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
@@ -496,7 +496,7 @@
 0xABAD	Gestalt	CLASSIC	get system gestalt info (headless stub)
 
 # Newly discovered traps from application surveys (CLASSIC: headless stubs)
-0xA063	UncategorizedOS	CLASSIC	headless stub
+0xA063	MaxApplZone	CLASSIC	expand app zone (no-op for bump allocator)
 0xA084	UncategorizedOS	CLASSIC	headless stub
 0xA090	UncategorizedOS	CLASSIC	headless stub
 0xA0A2	UncategorizedOS	CLASSIC	headless stub
@@ -525,8 +525,8 @@
 0xA10E	UncategorizedOS	CLASSIC	headless stub
 0xA112	UncategorizedOS	CLASSIC	headless stub
 0xA116	UncategorizedOS	CLASSIC	headless stub
-0xA11A	UncategorizedOS	CLASSIC	headless stub
-0xA11D	UncategorizedOS	CLASSIC	headless stub
+0xA11A	GetZone	CLASSIC	return current zone pointer in A0
+0xA11D	MaxMem	CLASSIC	return max contiguous free block
 0xA126	UncategorizedOS	CLASSIC	headless stub
 0xA12A	UncategorizedOS	CLASSIC	headless stub
 0xA12E	UncategorizedOS	CLASSIC	headless stub
@@ -543,7 +543,7 @@
 0xA15A	UncategorizedOS	CLASSIC	headless stub
 0xA15E	UncategorizedOS	CLASSIC	headless stub
 0xA162	PurgeSpace	CLASSIC	total and contiguous free space (classic_mem bump allocator)
-0xA166	UncategorizedOS	CLASSIC	headless stub
+0xA166	NewEmptyHandle	CLASSIC	create empty handle with nil data
 0xA16A	UncategorizedOS	CLASSIC	headless stub
 0xA16E	UncategorizedOS	CLASSIC	headless stub
 0xA172	UncategorizedOS	CLASSIC	headless stub
@@ -592,9 +592,9 @@
 0xA43C	SoundManager	CLASSIC	sound manager trap (headless stub)
 0xA89B	UncategorizedToolbox	CLASSIC	headless stub
 0xA89E	UncategorizedToolbox	CLASSIC	headless stub
-0xA8A7	UncategorizedToolbox	CLASSIC	headless stub
-0xA8A9	UncategorizedToolbox	CLASSIC	headless stub
-0xA8AA	UncategorizedToolbox	CLASSIC	headless stub
+0xA8A7	SetRect	CLASSIC	set Rect in memory (QuickDraw)
+0xA8A9	InsetRect	CLASSIC	inset Rect in memory (QuickDraw)
+0xA8AA	SectRect	CLASSIC	intersect two Rects, return Boolean
 0xA933	AppendMenu	CLASSIC	append Pascal string as menu item (Carbon NSMenu)
 0xA94D	UncategorizedToolbox	CLASSIC	headless stub
 0xA98D	UncategorizedToolbox	CLASSIC	headless stub
@@ -715,7 +715,7 @@
 # Newly discovered traps from Batch 10 survey (apps 2130-2630) (CLASSIC: headless stubs)
 0xA002	UncategorizedOS	CLASSIC	headless stub
 0xA013	UncategorizedOS	CLASSIC	headless stub
-0xA02C	UncategorizedOS	CLASSIC	headless stub
+0xA02C	InitApplZone	CLASSIC	init application zone (no-op)
 0xA049	UncategorizedOS	CLASSIC	headless stub
 0xA04A	UncategorizedOS	CLASSIC	headless stub
 0xA128	UncategorizedOS	CLASSIC	headless stub

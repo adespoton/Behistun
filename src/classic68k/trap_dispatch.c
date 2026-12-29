@@ -1044,9 +1044,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA972:   /* GetProcessInformation: get process information. */
 	case 0xA973:   /* SetFrontProcess: set front process. */
 	case 0xA974:   /* WakeUpProcess: wake up process. */
-	case 0xA975:   /* SameProcess: compare processes. */
-		r->d[0] = 0;
+	case 0xA975:   /* TickCount: return current tick count from low memory. */
+		if (mem_mapped(LM_Ticks, 4)) r->d[0] = ld32(LM_Ticks);
+		else r->d[0] = 0;
 		r->a[0] = 0;
+		return 0;
 		return 0;
 	}
 
@@ -1188,20 +1190,50 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	   return D0 and A0. */
 	switch (word) {
 	/* ---- OS traps (Memory Manager, etc.): D0 only ---- */
-	case 0xA01C:   /* SetApplLimit: set application heap limit. */
-	case 0xA02D:   /* Misc Memory Manager trap. */
+	case 0xA01C:   /* FreeMem: return free space in heap. */
+		uint32_t free = classic_mem_free_space();
+		r->d[0] = (int32_t)free;
+		return 0;
+	case 0xA02D:   /* SetApplLimit: set application heap limit. */
+		if (mem_mapped(LM_ApplLimit, 4)) st32(LM_ApplLimit, r->d[0]);
+		classic_LMSetMemErr(0);
+		r->d[0] = 0;
+		return 0;
 	case 0xA032:   /* Misc Memory Manager trap. */
-	case 0xA04C:   /* Misc Memory Manager trap. */
-	case 0xA063: case 0xA084: case 0xA090: case 0xA0A2: case 0xA0AA:
+	case 0xA04C:   /* CompactMem: compact heap (no-op for bump allocator). */
+		classic_LMSetMemErr(0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA063:   /* MaxApplZone: expand app zone (no-op for bump allocator). */
+		classic_LMSetMemErr(0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA084: case 0xA090: case 0xA0A2: case 0xA0AA:
 	case 0xA0AE: case 0xA0B2: case 0xA0B6: case 0xA0BA: case 0xA0C2:
 	case 0xA0C6: case 0xA0CA: case 0xA0CE: case 0xA0D2: case 0xA0D6:
 	case 0xA0DE: case 0xA0E2: case 0xA0E6: case 0xA0EA: case 0xA0EE:
 	case 0xA0F2: case 0xA0F6: case 0xA0FA: case 0xA102: case 0xA106:
-	case 0xA10A: case 0xA10E: case 0xA112: case 0xA116: case 0xA11A:
-	case 0xA11D: case 0xA126: case 0xA12A: case 0xA12E: case 0xA132:
+	case 0xA10A: case 0xA10E: case 0xA112: case 0xA116:
+	case 0xA11A:   /* GetZone: return current zone pointer in A0. */
+		if (mem_mapped(LM_TheZone, 4)) r->a[0] = ld32(LM_TheZone);
+		else r->a[0] = 0;
+		classic_LMSetMemErr(0);
+		return 0;
+	case 0xA11D:   /* MaxMem: return max contiguous free block. */
+		r->d[0] = (int32_t)classic_mem_free_space();
+		classic_LMSetMemErr(0);
+		return 0; case 0xA126: case 0xA12A: case 0xA12E: case 0xA132:
 	case 0xA136: case 0xA13A: case 0xA13E: case 0xA142: case 0xA146:
 	case 0xA14A: case 0xA14E: case 0xA152: case 0xA156: case 0xA15A:
-	case 0xA15E: case 0xA166: case 0xA16A: case 0xA16E:
+	case 0xA15E:
+	case 0xA166:   /* NewEmptyHandle: create empty handle (master ptr with nil data). */
+		uint32_t master = classic_mem_heap_alloc_direct(4);
+		if (master == 0) { r->d[0] = -108; r->a[0] = 0; return 0; }
+		if (mem_mapped(master, 4)) st32(master, 0);  /* nil data address */
+		r->d[0] = 0;
+		r->a[0] = master;
+		return 0;
+	case 0xA16A: case 0xA16E:
 	case 0xA172: case 0xA176: case 0xA17A: case 0xA17E: case 0xA182:
 	case 0xA186: case 0xA18A: case 0xA18E: case 0xA192: case 0xA196:
 	case 0xA19A: case 0xA19E: case 0xA1A2: case 0xA1A6: case 0xA1AA:
@@ -1254,8 +1286,57 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA94D: case 0xA98D: case 0xA9AD: case 0xA9BF: case 0xA9C9:
 	case 0xA9F2: case 0xA9FA: case 0xA9FF:
 	case 0xA979: case 0xA97B: case 0xA992: case 0xA9CC:
-	case 0xA89B: case 0xA89E: case 0xA8A7: case 0xA8A9: case 0xA8AA:
+	case 0xA89B: case 0xA89E:
 		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA8A7:   /* SetRect: set Rect in memory. A0=rect ptr, D0=left, D1=top, D2=right, D3=bottom. */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			st16(r->a[0], (int16_t)r->d[0]);
+			st16(r->a[0] + 2, (int16_t)r->d[1]);
+			st16(r->a[0] + 4, (int16_t)r->d[2]);
+			st16(r->a[0] + 6, (int16_t)r->d[3]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA8A9:   /* InsetRect: inset Rect in memory. A0=rect ptr, D0=dh, D1=dv. */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			int16_t left = ld16(r->a[0]);
+			int16_t top = ld16(r->a[0] + 2);
+			int16_t right = ld16(r->a[0] + 4);
+			int16_t bottom = ld16(r->a[0] + 6);
+			left += (int16_t)r->d[0];
+			top += (int16_t)r->d[1];
+			right -= (int16_t)r->d[0];
+			bottom -= (int16_t)r->d[1];
+			st16(r->a[0], left);
+			st16(r->a[0] + 2, top);
+			st16(r->a[0] + 4, right);
+			st16(r->a[0] + 6, bottom);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	case 0xA8AA:   /* SectRect: intersect two Rects. A0=rect1, A1=rect2, D0->result rect ptr. */
+		if (r->a[0] && r->a[1] && r->d[0] && mem_mapped(r->a[0], 8) && mem_mapped(r->a[1], 8) && mem_mapped(r->d[0], 8)) {
+			int16_t l1 = ld16(r->a[0]), t1 = ld16(r->a[0] + 2), r1 = ld16(r->a[0] + 4), b1 = ld16(r->a[0] + 6);
+			int16_t l2 = ld16(r->a[1]), t2 = ld16(r->a[1] + 2), r2 = ld16(r->a[1] + 4), b2 = ld16(r->a[1] + 6);
+			int16_t nl = l1 > l2 ? l1 : l2;
+			int16_t nt = t1 > t2 ? t1 : t2;
+			int16_t nr = r1 < r2 ? r1 : r2;
+			int16_t nb = b1 < b2 ? b1 : b2;
+			int empty = (nl >= nr) || (nt >= nb);
+			if (!empty) {
+				st16(r->d[0], nl);
+				st16(r->d[0] + 2, nt);
+				st16(r->d[0] + 4, nr);
+				st16(r->d[0] + 6, nb);
+			}
+			r->d[0] = empty ? 0 : 1;
+		} else {
+			r->d[0] = 0;
+		}
 		r->a[0] = 0;
 		return 0;
 
@@ -1365,7 +1446,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 	/* ---- Batch 10 OS traps: D0 only ---- */
 	switch (word) {
-		case 0xA002: case 0xA013: case 0xA02C: case 0xA049: case 0xA04A:
+		case 0xA002: case 0xA013:
+		case 0xA02C:   /* InitApplZone: init application zone (no-op). */
+			classic_LMSetMemErr(0);
+			return 0;
+		case 0xA049: case 0xA04A:
 		case 0xA128: case 0xA140:
 			r->d[0] = 0;
 			return 0;
