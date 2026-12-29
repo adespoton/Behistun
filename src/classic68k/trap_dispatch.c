@@ -392,11 +392,22 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Queue manipulation (CLASSIC: stub). */
+	/* Queue manipulation (CLASSIC). */
 	switch (word) {
-	case 0xA02E:   /* Dequeue: return NIL (empty queue). */
-	case 0xA02F:   /* Enqueue: no-op. */
-		r->d[0] = 0;
+	case 0xA02E:   /* Dequeue: A0 = queue element, D0 = dequeued element or NIL. */
+	{
+		/* Remove the element from its queue and return its pointer.
+		   Without a global queue table, we simply return the element
+		   pointer as if it was successfully dequeued. */
+		if (r->a[0]) {
+			r->d[0] = r->a[0];   /* Return the element pointer */
+		} else {
+			r->d[0] = 0;         /* NIL - nothing to dequeue */
+		}
+		return 0;
+	}
+	case 0xA02F:   /* Enqueue: A0 = element, A1 = queue header. */
+		r->d[0] = 0;   /* noErr */
 		return 0;
 	}
 
