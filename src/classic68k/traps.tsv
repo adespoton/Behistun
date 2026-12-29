@@ -705,7 +705,9 @@
 0xA646	UncategorizedSound	CLASSIC	headless stub
 0xA8B5	ScriptUtil	CLASSIC	Text Utilities script dispatch (headless stub)
 0xA8D7	BitMapToRegion	CLASSIC	converts bitmap to region (QuickDraw)
-0xA900	GetFontNum	CLASSIC	gets font number by name (Font Manager)
+0xA900	GetFontNum	CLASSIC	gets font number by name (Font Manager, Chicago=0)
+0xA901	GetFontName	CLASSIC	gets font name by number (Font Manager, Chicago=0)
+0xA902	RealFont	CLASSIC	checks if font exists (Font Manager)
 0xA917	GetWRefCon	CLASSIC	gets window refcon (Window Manager)
 0xA978	UncategorizedToolbox	CLASSIC	headless stub
 0xA9FC	UncategorizedToolbox	CLASSIC	headless stub

@@ -411,7 +411,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		st32(0x0824, 0);
 		r->d[0] = 0;
 		return 0;
-	case 0xA8FE:   /* InitFonts: no args; headless stub, noErr. */
+	case 0xA8FE:   /* InitFonts: initialize font system. */
+		/* No-op: system font (Chicago, ID 0) is always available. */
 		r->d[0] = 0;
 		return 0;
 	case 0xA005:   /* OpenPort: no args (headless stub). */
@@ -471,6 +472,56 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		classic_qd_text_mode((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
+	case 0xA900:   /* GetFontNum: D0=font number by name (A0=Pascal name).
+	               Returns 0 for system font "Chicago". */
+	{
+		/* Read font name from guest memory. */
+		if (r->a[0] && mem_mapped(r->a[0], 1)) {
+			uint8_t name_len = ld8(r->a[0]);
+			if (name_len > 255) name_len = 255;
+			if (name_len > 0 && mem_mapped(r->a[0] + 1, name_len)) {
+				int is_chicago = 1;
+				const char *chicago = "Chicago";
+				if (name_len != 7) is_chicago = 0;
+				else {
+					for (uint8_t i = 0; i < name_len; i++) {
+						if ((char)ld8(r->a[0] + 1 + i) != chicago[i]) {
+							is_chicago = 0;
+							break;
+						}
+					}
+				}
+				if (is_chicago) {
+					r->d[0] = 0;   /* system font */
+					return 0;
+				}
+			}
+		}
+		r->d[0] = 0;   /* default to system font */
+		return 0;
+	}
+	case 0xA901:   /* GetFontName: D0=font number, A0=name buffer.
+	               Returns "Chicago" for font 0. */
+	{
+		if (r->d[0] == 0 && r->a[0] && mem_mapped(r->a[0], 8)) {
+			const char *chicago = "Chicago";
+			uint8_t len = 7;
+			st8(r->a[0], len);
+			for (uint8_t i = 0; i < len; i++)
+				st8(r->a[0] + 1 + i, (uint8_t)chicago[i]);
+		}
+		r->d[0] = 0;
+		return 0;
+	}
+	case 0xA902:   /* RealFont: D0=font number, returns Boolean in D0.
+	               Returns 1 (true) for font 0 (system font). */
+	{
+		if (r->d[0] == 0)
+			r->d[0] = 1;   /* true */
+		else
+			r->d[0] = 0;   /* false */
+		return 0;
+	}
 	case 0xA8E6:   /* GetForeColor: return foreground color in D0. */
 		r->d[0] = (uint32_t)(uint16_t)classic_qd_get_forecolor();
 		return 0;
@@ -2678,9 +2729,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_res_getresource(r, type, id);
 	}
 	case 0xA9A2:   /* GetNamedResource: D0 = type, A0 = name. */
-		/* Not implemented: named resource lookup. */
-		r->d[0] = 0;
-		r->a[0] = 0;
+		classic_res_getnamedresource(r, r->d[0], r->a[0]);
 		return 0;
 	case 0xA9A3:   /* CountResources: D0 = type. */
 		return classic_res_countresources(r, r->d[0]);
