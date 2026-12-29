@@ -24,6 +24,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* Global instruction counter: tracks instructions executed since last trap.
+   If an app runs for too many instructions without hitting a trap, we assume
+   it's stuck in an event loop waiting for user input and quit. */
+static uint32_t g_instructions_since_trap = 0;
+#define CLASSIC_INSTRUCTION_TIMEOUT 200000u   /* ~4 slices of 50000 each */
+
 int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 	classic68k_bridge_t *bridge, void *cpu, FILE *err) {
 	if (!l || !app) return CLASSIC_ERR_FAILURE;
@@ -191,6 +197,9 @@ skip_code0:
 int classic_run(struct classic_launch *l, FILE *err) {
 	if (!l || !l->m68k) return CLASSIC_EXIT_FAILURE;
 
+	/* Reset the instruction timeout counter for a fresh run. */
+	g_instructions_since_trap = 0;
+
 	/* Initialize the Carbon front end before running the 68k code. */
 	if (classic_carbon_init() != 0) {
 		fprintf(err, "LaunchCFMApp: %s: cannot initialize Carbon front end\n", l->app.path);
@@ -216,6 +225,8 @@ int classic_run(struct classic_launch *l, FILE *err) {
 				classic_carbon_shutdown();
 				return 0;
 			}
+			/* Reset instruction counter on trap: app is making progress. */
+			g_instructions_since_trap = 0;
 			break;
 		}
 		case M68K_EVENT_KIND(M68K_EVENT_HALT):
@@ -230,6 +241,16 @@ int classic_run(struct classic_launch *l, FILE *err) {
 			if (classic_carbon_poll() != 0) {
 				/* Command-Q requested: quit the application. */
 				fprintf(stderr, "classic68k: %s quit via Command-Q\n", l->app.path);
+				classic_carbon_shutdown();
+				return 0;
+			}
+			/* Instruction timeout: if we've executed too many instructions
+			   without hitting a trap, the app is likely stuck in an event
+			   loop waiting for user input.  Quit to avoid hanging forever. */
+			g_instructions_since_trap += budget;
+			if (g_instructions_since_trap >= CLASSIC_INSTRUCTION_TIMEOUT) {
+				fprintf(stderr, "classic68k: %s instruction timeout (stuck in event loop)\n",
+					l->app.path);
 				classic_carbon_shutdown();
 				return 0;
 			}

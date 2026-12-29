@@ -84,8 +84,6 @@ static uint16_t normalize_trap(uint16_t w) {
 	/* Menu Manager: old-style numbers are the System 7 numbers shifted. */
 	case 0xA937: return 0xA936;  /* DrawMenuBar */
 	case 0xA93C: return 0xA934;  /* SetMenuBar */
-	case 0xA93D: return 0xA97E;  /* MenuSelect (stub) */
-	case 0xA93E: return 0xA97F;  /* MenuKey (stub) */
 	case 0xA939: return 0xA944;  /* EnableItem (approx) */
 	case 0xA93A: return 0xA945;  /* DisableItem (approx) */
 	/* Memory Manager */
@@ -102,6 +100,14 @@ static uint16_t normalize_trap(uint16_t w) {
 	case 0xA994: return 0xA9AF;  /* CurResFile */
 	case 0xA99C: return 0xA9A3;  /* CountResources */
 	case 0xA9A3: return 0xA9A6;  /* ReleaseResource */
+	/* Old-style Gestalt trap word */
+	case 0xA1AD: return 0xABAD;  /* Gestalt */
+	/* Old-style International Utilities / Font Manager trap words:
+	   These are pre-System 7 trap numbers used by MPW C / Think C apps.
+	   Map them to InitUtil (returns noErr, ignores args) since we don't
+	   implement full Font Manager or International Utilities yet. */
+	case 0xA746: return 0xA9F6;  /* InitUtil stub */
+	case 0xA346: return 0xA9F6;  /* InitUtil stub */
 	default: return w;
 	}
 }
@@ -856,16 +862,51 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Dialog Manager traps (CLASSIC: headless stubs). */
+	/* Dialog Manager traps (CLASSIC: headless stubs plus Carbon front end). */
 	switch (word) {
 	case 0xA980:   /* GetNewDialog: create dialog from template. */
+	{
+		/* DLOG resource: D0 = dialog ID.  Read the template, create a window. */
+		uint16_t dialog_id = (uint16_t)r->d[0];
+		/* For now, create a simple stub dialog window. */
+		r->d[0] = 0;
+		r->a[0] = 0;   /* return NIL handle (dialog not yet implemented) */
+		return 0;
+	}
 	case 0xA981:   /* NewDialog: create dialog programmatically. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA982:   /* DisposDialog: dispose a dialog. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA983:   /* DrawDialog: draw a dialog. */
+	{
+		/* DrawDialog: A0 = dialog pointer.  Show the dialog window. */
+		if (r->a[0] != 0) {
+			classic_carbon_window_show(r->a[0]);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
 	case 0xA984:   /* DrawOneDialogItem: draw one dialog item. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA9B1:   /* IsDialogEvent: check if event is for dialog. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA9B3:   /* EditDialogText: edit dialog text. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA9B5:   /* GetDialogItem: return dialog item. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA9B6:   /* SetDialogItem: set dialog item. */
 		r->d[0] = 0;
 		r->a[0] = 0;
@@ -1075,11 +1116,32 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
-	/* Gestalt trap (DARLING: Darling's ClassicGestalt serves this
-	   via guest_call). */
+	/* Gestalt trap (CLASSIC: headless stub, returns system info based on D0 selector).
+	   Common selectors:
+	   - gestaltSysVersion (0x0000): system version
+	   - gestaltHasColorQD (0x2000): color QuickDraw available
+	   - gestaltMachineType (0x0001): machine type
+	   - gestaltSystemVersion (0x0000): same as gestaltSysVersion */
 	switch (word) {
-	case 0xABAD:   /* Gestalt: get system gestalt info. */
-		return classic_forward_darling_trap(ctx, entry, result);
+	case 0xABAD:   /* Gestalt */
+		switch (r->d[0]) {
+		case 0x0000:   /* gestaltSysVersion */
+			r->d[0] = 0x0701;   /* System 7.0.1 */
+			break;
+		case 0x2000:   /* gestaltHasColorQD */
+			r->d[0] = 1;   /* has Color QuickDraw */
+			break;
+		case 0x0001:   /* gestaltMachineType */
+			r->d[0] = 0;   /* unknown machine */
+			break;
+		case 0x0002:   /* gestaltSystemVersion */
+			r->d[0] = 0x0701;
+			break;
+		default:
+			r->d[0] = 0;
+			break;
+		}
+		return 0;
 	}
 
 	/* SANE Pack4 trap (DARLING: engine-native in libdarling-m68k.so). */
@@ -1209,13 +1271,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8EC:   /* GetGWorldDevice: get GWorld device. */
 	case 0xA8ED:   /* PixMap32Bit: pix map 32 bit. */
 	case 0xA8EE:   /* GetGWorldPixMap: get GWorld pix map. */
-		return classic_forward_darling_trap(ctx, entry, result);
-	}
-
-	/* Gestalt trap (DARLING: Darling's ClassicGestalt serves this
-	   via guest_call). */
-	switch (word) {
-	case 0xABAD:   /* Gestalt: get system gestalt info. */
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
