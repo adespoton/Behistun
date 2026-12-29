@@ -43,10 +43,11 @@ int classic_res_countresources(m68k_regs_t *r, uint32_t type);
 /* Count unique resource types among all loaded resources. */
 int classic_res_count_types(void);
 
-/* Resource fork accessors (for File Manager).  Return the guest address
-   and length of the application's resource fork data. */
+/* Resource fork accessors (for File Manager).  Return the host pointer
+   and guest address of the application's resource fork data. */
 uint32_t classic_res_fork_data(void);
 uint32_t classic_res_fork_len(void);
+const uint8_t *classic_res_fork_buf(void);
 
 /* GetNamedResource (0xA9A2): load resource by type and name. */
 int classic_res_getnamedresource(m68k_regs_t *r, uint32_t type, uint32_t name_ptr);

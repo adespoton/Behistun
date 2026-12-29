@@ -293,6 +293,10 @@ uint32_t classic_res_fork_len(void) {
 	return g_res_fork_len;
 }
 
+const uint8_t *classic_res_fork_buf(void) {
+	return g_res_fork_buf;
+}
+
 /* GetNamedResource (0xA9A2): load resource by type and name.
    Input:  D0 = resource type (FourCC), A0 = pointer to Pascal name string.
    Output: D0 = noErr, A0 = handle to resource data or NIL.

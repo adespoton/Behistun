@@ -1721,15 +1721,15 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		int32_t to_read = req_count < avail ? req_count : avail;
 		if (to_read < 0) to_read = 0;
 
-		if (to_read > 0 && buffer && mem_mapped(buffer, (uint32_t)to_read) &&
-		    mem_mapped(g_files[idx].data_addr + (uint32_t)pos, (uint32_t)to_read)) {
-			for (int32_t k = 0; k < to_read; k++) {
-				uint8_t b = ld8(g_files[idx].data_addr + (uint32_t)pos + k);
-				st8(buffer + k, b);
+		if (to_read > 0 && buffer && mem_mapped(buffer, (uint32_t)to_read)) {
+			const uint8_t *fork_buf = classic_res_fork_buf();
+			if (fork_buf && pos + (uint32_t)to_read <= g_files[idx].data_len) {
+				for (int32_t k = 0; k < to_read; k++) {
+					uint8_t b = fork_buf[pos + k];
+					st8(buffer + k, b);
+				}
 			}
 		}
-
-		g_files[idx].pos = (uint32_t)(pos + to_read);
 
 		/* ioActCount at offset 14 */
 		st32(r->a[0] + 14, (uint32_t)to_read);
