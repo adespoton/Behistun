@@ -2219,7 +2219,17 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		case 0xA706:   /* Uncategorized Toolbox trap. */
 		case 0xA70A:   /* Uncategorized Toolbox trap. */
 		case 0xA9C2:   /* SystemEdit: system edit command (Dialog Manager). */
-		case 0xA9D9:   /* TEDeactivate: deactivate text edit record (TextEdit). */
+		case 0xA9D2:   /* TENew: create text edit record. */
+		case 0xA9D3:   /* TEDispose: dispose text edit record. */
+		case 0xA9D4:   /* TESetText: set text edit record text. */
+		case 0xA9D5:   /* TEGetText: get text edit record text. */
+		case 0xA9D6:   /* TEIdle: blink text edit caret. */
+		case 0xA9D7:   /* TEKey: handle key in text edit record. */
+		case 0xA9D8:   /* TEClick: handle click in text edit record. */
+		case 0xA9D9:   /* TEDeactivate: deactivate text edit record. */
+		case 0xA9DA:   /* TEDeactivate: deactivate text edit record. */
+		case 0xA9DB:   /* TESetSelect: set text edit selection. */
+		case 0xA9DC:   /* TECalText: recalculate text edit line breaks. */
 			r->d[0] = 0;
 			r->a[0] = 0;
 			return 0;
