@@ -1495,15 +1495,24 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		/* DLOG resource: D0 = dialog ID.  Read the template, create a window. */
 		uint16_t dialog_id = (uint16_t)r->d[0];
 		(void)dialog_id;
+		/* Allocate a master pointer handle for the dialog so that
+		   callers get a non-NIL handle back (otherwise apps that check
+		   GetNewDialog's result for NIL take a different code path). */
+		uint32_t dialog_handle = 0, dialog_data = 0;
+		if (classic_mem_newhandle_direct(44, &dialog_handle, &dialog_data) != 0) {
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
 		/* Create a simple dialog window via Carbon front end.
 		   We don't have a DLOG template parser yet, so create a default
 		   dialog. */
 		char title_buf[64];
 		snprintf(title_buf, sizeof(title_buf), "Dialog %u", dialog_id);
-		classic_carbon_dialog_create(0,   /* guest dialog ptr (0 = no handle yet) */
-			title_buf, 100, 100, 200, 300, 1);
+		classic_carbon_dialog_create(dialog_handle, title_buf,
+			100, 100, 200, 300, 1);
 		r->d[0] = 0;
-		r->a[0] = 0;   /* return NIL handle (dialog handle not yet tracked) */
+		r->a[0] = dialog_handle;   /* Return real handle, not NIL */
 		return 0;
 	}
 	case 0xA981:   /* NewDialog: create dialog programmatically. */
@@ -1511,9 +1520,16 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		/* NewDialog: storage, bounds, title, visible, procID, behind, goAwayFlag, refCon, items. */
 		char title_buf[64];
 		snprintf(title_buf, sizeof(title_buf), "Dialog");
-		classic_carbon_dialog_create(0, title_buf, 100, 100, 200, 300, 1);
+		/* Allocate a master pointer handle for the dialog */
+		uint32_t dialog_handle = 0, dialog_data = 0;
+		if (classic_mem_newhandle_direct(44, &dialog_handle, &dialog_data) != 0) {
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+		classic_carbon_dialog_create(dialog_handle, title_buf, 100, 100, 200, 300, 1);
 		r->d[0] = 0;
-		r->a[0] = 0;
+		r->a[0] = dialog_handle;   /* Return real handle, not NIL */
 		return 0;
 	}
 	case 0xA982:   /* DisposDialog: dispose a dialog. */
