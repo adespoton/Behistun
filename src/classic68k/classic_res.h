@@ -43,6 +43,11 @@ int classic_res_countresources(m68k_regs_t *r, uint32_t type);
 /* Count unique resource types among all loaded resources. */
 int classic_res_count_types(void);
 
+/* Resource fork accessors (for File Manager).  Return the guest address
+   and length of the application's resource fork data. */
+uint32_t classic_res_fork_data(void);
+uint32_t classic_res_fork_len(void);
+
 /* Debug helper. */
 void classic_res_dump(FILE *out);
 

@@ -36,6 +36,37 @@
 /* memFullErr = -108 */
 #define CLASSIC_MEM_FULL_ERR -108
 
+/* ---- File Manager file table ---- */
+#define CLASSIC_FILE_MAX_OPEN 16
+
+struct classic_file {
+	int in_use;            /* 1 if this entry is active */
+	int16_t refnum;        /* file reference number */
+	uint32_t data_addr;    /* guest address of file data */
+	uint32_t data_len;     /* length of file data in bytes */
+	uint32_t pos;          /* current file position */
+};
+
+static struct classic_file g_files[CLASSIC_FILE_MAX_OPEN];
+static int g_file_next_refnum = 1;
+
+/* Find a free file table entry.  Returns index or -1. */
+static int classic_file_alloc_index(void) {
+	for (int i = 0; i < CLASSIC_FILE_MAX_OPEN; i++) {
+		if (!g_files[i].in_use) return i;
+	}
+	return -1;
+}
+
+/* Find a file table entry by refnum.  Returns index or -1. */
+static int classic_file_find_by_refnum(int16_t refnum) {
+	for (int i = 0; i < CLASSIC_FILE_MAX_OPEN; i++) {
+		if (g_files[i].in_use && g_files[i].refnum == refnum) return i;
+	}
+	return -1;
+}
+
+
 static uint32_t classic_gestalt_version(void) {
 	char *v = getenv("CLASSIC68K_SYS_VERSION");
 	if (v) {
@@ -1570,102 +1601,166 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* File Manager traps (CLASSIC: headless stubs for file access from disk). */
+	/* File Manager traps (CLASSIC: file access from resource fork data). */
 	switch (word) {
-	case 0xA200:   /* FSOpen: open file, return file refnum in D0. */
-		r->d[0] = 1;   /* refnum 1 */
+	case 0xA200:   /* FSOpen: open file, return file refnum in D0.
+	               Input:  ioNamePtr at A0+0 (ignored - open resource fork)
+	               Output: D0 = refnum, ioRefNum at A0+0 */
+	{
+		int idx = classic_file_alloc_index();
+		if (idx < 0) {
+			r->d[0] = -100;   /* tooManyFiles */
+			return 0;
+		}
+		int16_t refnum = g_file_next_refnum++;
+		g_files[idx].in_use = 1;
+		g_files[idx].refnum = refnum;
+		g_files[idx].data_addr = classic_res_fork_data();   /* point at resource fork */
+		g_files[idx].data_len = classic_res_fork_len();
+		g_files[idx].pos = 0;
+		r->d[0] = refnum;
+		/* Write refnum back to ioRefNum field at param block offset 0 */
+		if (r->a[0] && mem_mapped(r->a[0], 2)) st16(r->a[0], refnum);
 		return 0;
-	case 0xA201:   /* FSRead: read from file, param block in A0. */
+	}
+	case 0xA201:   /* FSRead: read from file, param block in A0.
+	               Param block: ioRefNum(0,w), ioFlags(2,w), ioPosMode(4,w),
+	               ioPosOffset(6,l), ioReqCount(10,l), ioActCount(14,l),
+	               ioBuffer(18,ptr) */
+	{
+		if (!r->a[0] || !mem_mapped(r->a[0], 22)) {
+			r->d[0] = -50;   /* paramErr */
+			return 0;
+		}
+		int16_t refnum = (int16_t)ld16(r->a[0]);
+		int idx = classic_file_find_by_refnum(refnum);
+		if (idx < 0) {
+			r->d[0] = -52;   /* refNumErr */
+			return 0;
+		}
+		int pos_mode = (int16_t)ld16(r->a[0] + 4);
+		int32_t pos_offset = (int32_t)ld32(r->a[0] + 6);
+		int32_t req_count = (int32_t)ld32(r->a[0] + 10);
+		uint32_t buffer = ld32(r->a[0] + 18);
+
+		int32_t pos = g_files[idx].pos;
+		if (pos_mode == 1) pos += pos_offset;   /* from current */
+		else if (pos_mode == 2) pos = g_files[idx].data_len + pos_offset; /* from end */
+		else pos = pos_offset;                     /* from start */
+		if (pos < 0) pos = 0;
+		if (pos > (int32_t)g_files[idx].data_len) pos = g_files[idx].data_len;
+
+		int32_t avail = (int32_t)g_files[idx].data_len - pos;
+		int32_t to_read = req_count < avail ? req_count : avail;
+		if (to_read < 0) to_read = 0;
+
+		if (to_read > 0 && buffer && mem_mapped(buffer, (uint32_t)to_read) &&
+		    mem_mapped(g_files[idx].data_addr + (uint32_t)pos, (uint32_t)to_read)) {
+			for (int32_t k = 0; k < to_read; k++) {
+				uint8_t b = ld8(g_files[idx].data_addr + (uint32_t)pos + k);
+				st8(buffer + k, b);
+			}
+		}
+
+		g_files[idx].pos = (uint32_t)(pos + to_read);
+
+		/* ioActCount at offset 14 */
+		st32(r->a[0] + 14, (uint32_t)to_read);
 		r->d[0] = 0;   /* noErr */
 		return 0;
-	case 0xA202:   /* FSWrite: write to file. */
+	}
+	case 0xA202:   /* FSWrite: write to file (read-only, no-op). */
 		r->d[0] = 0;
 		return 0;
 	case 0xA203:   /* FSClose: close file. */
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 2)) {
+			int16_t refnum = (int16_t)ld16(r->a[0]);
+			int idx = classic_file_find_by_refnum(refnum);
+			if (idx >= 0) {
+				g_files[idx].in_use = 0;
+			}
+		}
 		r->d[0] = 0;
 		return 0;
+	}
 	case 0xA204:   /* GetEOF: get end of file. */
-		r->d[0] = 0;
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 2)) {
+			int16_t refnum = (int16_t)ld16(r->a[0]);
+			int idx = classic_file_find_by_refnum(refnum);
+			if (idx >= 0) {
+				r->d[0] = (int32_t)g_files[idx].data_len;
+				return 0;
+			}
+		}
+		r->d[0] = -52;   /* refNumErr */
 		return 0;
-	case 0xA205:   /* SetEOF: set end of file. */
+	}
+	case 0xA205:   /* SetEOF: set end of file (read-only, no-op). */
 		r->d[0] = 0;
 		return 0;
 	case 0xA206:   /* GetFPos: get file position. */
-		r->d[0] = 0;
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 2)) {
+			int16_t refnum = (int16_t)ld16(r->a[0]);
+			int idx = classic_file_find_by_refnum(refnum);
+			if (idx >= 0) {
+				r->d[0] = (int32_t)g_files[idx].pos;
+				return 0;
+			}
+		}
+		r->d[0] = -52;   /* refNumErr */
 		return 0;
+	}
 	case 0xA207:   /* SetFPos: set file position. */
-		r->d[0] = 0;
+	{
+		if (r->a[0] && mem_mapped(r->a[0], 10)) {
+			int16_t refnum = (int16_t)ld16(r->a[0]);
+			int idx = classic_file_find_by_refnum(refnum);
+			if (idx >= 0) {
+				int pos_mode = (int16_t)ld16(r->a[0] + 4);
+				int32_t pos_offset = (int32_t)ld32(r->a[0] + 6);
+				int32_t pos = g_files[idx].pos;
+				if (pos_mode == 1) pos += pos_offset;
+				else if (pos_mode == 2) pos = g_files[idx].data_len + pos_offset;
+				else pos = pos_offset;
+				if (pos < 0) pos = 0;
+				if (pos > (int32_t)g_files[idx].data_len) pos = g_files[idx].data_len;
+				g_files[idx].pos = (uint32_t)pos;
+				r->d[0] = 0;
+				return 0;
+			}
+		}
+		r->d[0] = -52;   /* refNumErr */
 		return 0;
-	case 0xA208:   /* FlushVol: flush volume. */
-		r->d[0] = 0;
-		return 0;
+	}
+	case 0xA208:   /* FlushVol: flush volume (no-op). */
 	case 0xA209:   /* GetVol: get volume info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20A:   /* GetFileInfo: get file info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20B:   /* SetFileInfo: set file info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20C:   /* UnmountVol: unmount volume. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20D:   /* Allocate: allocate file space. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20E:   /* AllocContig: allocate contiguous space. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA20F:   /* Create: create file. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA210:   /* Delete: delete file. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA211:   /* Rename: rename file. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA212:   /* GetFileLock: get file lock. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA213:   /* SetFileLock: set file lock. */
-		r->d[0] = 0;
-		return 0;
-	case 0xA214:   /* SetFPos: set file position. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA215:   /* FlushFile: flush file. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA216:   /* GetCatInfo: get catalog info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA217:   /* SetCatInfo: set catalog info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA218:   /* DirCreate: create directory. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA219:   /* GetWDInfo: get working directory info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA21A:   /* SetWDInfo: set working directory info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA21B:   /* Eject: eject volume. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA21C:   /* OffLine: take volume offline. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA21D:   /* GetVInfo: get volume info. */
-		r->d[0] = 0;
-		return 0;
 	case 0xA21E:   /* SetVol: set volume. */
+	case 0xA21F:   /* GetVolInfo: get volume info. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA21F:   /* GetVolInfo: get volume info. */
+	case 0xA214:   /* SetFPos: set file position (dup of 0xA207). */
 		r->d[0] = 0;
 		return 0;
 	}

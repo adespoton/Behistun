@@ -284,6 +284,15 @@ int classic_res_count_types(void) {
 	return count;
 }
 
+/* Resource fork accessors (for File Manager). */
+uint32_t classic_res_fork_data(void) {
+	return g_res_fork_at;
+}
+
+uint32_t classic_res_fork_len(void) {
+	return g_res_fork_len;
+}
+
 /* Dump all resources (for debugging/tracing). */
 void classic_res_dump(FILE *out) {
 	if (!out) out = stderr;
