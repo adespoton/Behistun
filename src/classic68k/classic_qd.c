@@ -829,6 +829,33 @@ int classic_qd_fill_oval(uint32_t rect_ptr) {
 	return 0;
 }
 
+int classic_qd_scroll_rect(uint32_t rect_ptr, int16_t dh, int16_t dv) {
+	if (!g_qd_inited) return -1;
+	int16_t rect[4];
+	qd_read_rect(rect_ptr, rect);
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 15; /* ScrollRect */
+		memcpy(op->rect, rect, sizeof(rect));
+		op->pt[0] = dh;
+		op->pt[1] = dv;
+		op->pc = 0;
+	}
+	return 0;
+}
+
+int classic_qd_copy_bits(void) {
+	if (!g_qd_inited) return -1;
+	if (g_n_draw_ops < CLASSIC_QD_MAX_DRAW_OPS) {
+		struct classic_qd_draw_op *op = &g_draw_ops[g_n_draw_ops++];
+		op->type = 16; /* CopyBits */
+		op->pc = 0;
+		op->len = 0;
+		op->text[0] = '\0';
+	}
+	return 0;
+}
+
 /* ------------------------------------------------------------------ */
 /* Public accessors. */
 

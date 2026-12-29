@@ -2368,10 +2368,30 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* QuickDraw Color traps (CLASSIC: headless stubs). */
+	/* QuickDraw Color traps (CLASSIC: draw ops logged). */
 	switch (word) {
-	case 0xA879:   /* ScrollRect: scroll rectangle. */
-	case 0xA87A:   /* CopyBits: copy bits. */
+	case 0xA879:   /* ScrollRect: scroll rectangle (A0=rect, D0=dh, D1=dv). */
+	{
+		/* Record scroll op but don't actually scroll (no pixel output). */
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			int16_t top = ld16(r->a[0]);
+			int16_t left = ld16(r->a[0] + 2);
+			int16_t bottom = ld16(r->a[0] + 4);
+			int16_t right = ld16(r->a[0] + 6);
+			classic_qd_scroll_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
+		}
+		r->d[0] = 0;
+		return 0;
+	}
+	case 0xA87A:   /* CopyBits: copy bits from src to dst bitmap.
+	               A0=src bitmap, A1=dst bitmap, A2=src rect, A3=dst rect,
+	               D0=mode, D1=mask rgn. */
+	{
+		/* Record CopyBits op. No actual pixel output (headless). */
+		classic_qd_copy_bits();
+		r->d[0] = 0;
+		return 0;
+	}
 	case 0xA87B:   /* CopyMask: copy mask. */
 	case 0xA87C:   /* SetPortBits: set port bits. */
 	case 0xA87D:   /* CalcMask: calculate mask. */

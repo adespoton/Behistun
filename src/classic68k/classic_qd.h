@@ -209,6 +209,12 @@ int classic_qd_invert_oval(uint32_t rect_ptr);
 /* Fill oval.  A0 = rect ptr (bounding rect). */
 int classic_qd_fill_oval(uint32_t rect_ptr);
 
+/* ScrollRect: scroll rectangle (A0=rect, D0=dh, D1=dv). */
+int classic_qd_scroll_rect(uint32_t rect_ptr, int16_t dh, int16_t dv);
+
+/* CopyBits: copy bits (recorded as draw op, no pixel output). */
+int classic_qd_copy_bits(void);
+
 /* ---- Public accessors ---- */
 
 /* Return the front window pointer (0 if none). */
