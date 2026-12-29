@@ -363,6 +363,17 @@ int classic_carbon_menu_dispose(int16_t menu_id) {
 	return 0;
 }
 
+int classic_carbon_menu_append(int16_t menu_id, const char *title) {
+	if (!g_carbon_inited) return -1;
+	int slot = carbon_menu_slot_by_id(menu_id);
+	if (slot < 0) return -1;
+	NSMenu *menu = g_carbon_menus[slot].ns_menu;
+	if (!menu) return -1;
+	NSString *titleStr = title ? [NSString stringWithUTF8String:title] : @"Item";
+	[menu addItemWithTitle:titleStr action:nil keyEquivalent:@""];
+	return 0;
+}
+
 int classic_carbon_set_menubar(uint32_t menu_bar_ptr) {
 	/* menu_bar_ptr points to a 'MBAR' resource: count (word) followed by
 	   menu resource IDs (words). */

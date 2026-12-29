@@ -67,6 +67,9 @@ int classic_mem_resolve_handle(uint32_t handle, uint32_t *data_out);
 uint32_t classic_mem_alloc_size(uint32_t addr);
 void classic_mem_dump(FILE *out);
 
+/* Return total free bytes in the application heap (bump allocator). */
+uint32_t classic_mem_free_space(void);
+
 #ifdef __cplusplus
 }
 #endif

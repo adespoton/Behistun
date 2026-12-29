@@ -40,6 +40,9 @@ int classic_res_homeresfile(m68k_regs_t *r, uint32_t handle);
 int classic_res_curresfile(m68k_regs_t *r);
 int classic_res_countresources(m68k_regs_t *r, uint32_t type);
 
+/* Count unique resource types among all loaded resources. */
+int classic_res_count_types(void);
+
 /* Debug helper. */
 void classic_res_dump(FILE *out);
 

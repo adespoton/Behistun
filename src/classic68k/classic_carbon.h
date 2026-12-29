@@ -63,6 +63,9 @@ int classic_carbon_menu_create(int16_t menu_id, const char *title);
 /* Dispose a Carbon menu. */
 int classic_carbon_menu_dispose(int16_t menu_id);
 
+/* Append an item to a Carbon menu by menu ID.  Returns 0 on success. */
+int classic_carbon_menu_append(int16_t menu_id, const char *title);
+
 /* Set the menu bar from a list of menu resource IDs. */
 int classic_carbon_set_menubar(uint32_t menu_bar_ptr);
 

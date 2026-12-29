@@ -1184,18 +1184,99 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 	/* Uncategorized OS/Toolbox stubs (CLASSIC: headless stubs for traps
 	   discovered during application surveys that are not yet categorized
-	   by manager). */
+	   by manager). OS traps return D0 only; Toolbox/CFM/Sound traps
+	   return D0 and A0. */
 	switch (word) {
+	/* ---- OS traps (Memory Manager, etc.): D0 only ---- */
 	case 0xA01C:   /* SetApplLimit: set application heap limit. */
 	case 0xA02D:   /* Misc Memory Manager trap. */
 	case 0xA032:   /* Misc Memory Manager trap. */
 	case 0xA04C:   /* Misc Memory Manager trap. */
+	case 0xA063: case 0xA084: case 0xA090: case 0xA0A2: case 0xA0AA:
+	case 0xA0AE: case 0xA0B2: case 0xA0B6: case 0xA0BA: case 0xA0C2:
+	case 0xA0C6: case 0xA0CA: case 0xA0CE: case 0xA0D2: case 0xA0D6:
+	case 0xA0DE: case 0xA0E2: case 0xA0E6: case 0xA0EA: case 0xA0EE:
+	case 0xA0F2: case 0xA0F6: case 0xA0FA: case 0xA102: case 0xA106:
+	case 0xA10A: case 0xA10E: case 0xA112: case 0xA116: case 0xA11A:
+	case 0xA11D: case 0xA126: case 0xA12A: case 0xA12E: case 0xA132:
+	case 0xA136: case 0xA13A: case 0xA13E: case 0xA142: case 0xA146:
+	case 0xA14A: case 0xA14E: case 0xA152: case 0xA156: case 0xA15A:
+	case 0xA15E: case 0xA166: case 0xA16A: case 0xA16E:
+	case 0xA172: case 0xA176: case 0xA17A: case 0xA17E: case 0xA182:
+	case 0xA186: case 0xA18A: case 0xA18E: case 0xA192: case 0xA196:
+	case 0xA19A: case 0xA19E: case 0xA1A2: case 0xA1A6: case 0xA1AA:
+	case 0xA1AE: case 0xA1B2: case 0xA1B6: case 0xA1BA: case 0xA1BE:
+	case 0xA1C2: case 0xA1C6: case 0xA1CA: case 0xA1D2: case 0xA1D6:
+	case 0xA1DA: case 0xA1DE: case 0xA1E2: case 0xA1E6: case 0xA1EA:
+	case 0xA1EE: case 0xA1F2: case 0xA1F6: case 0xA1FA: case 0xA236:
+	case 0xA23A: case 0xA23E: case 0xA242: case 0xA246: case 0xA24A:
+	case 0xA24E: case 0xA252: case 0xA31E:
 		r->d[0] = 0;
 		return 0;
-	case 0xA979:   /* Misc Toolbox trap. */
-	case 0xA97B:   /* Misc Toolbox trap. */
-	case 0xA992:   /* Misc Toolbox trap. */
-	case 0xA9CC:   /* Misc Toolbox trap. */
+
+	case 0xA162: { /* PurgeSpace: D0 = total free, A0 = contiguous free.
+	               Bump allocator: free = limit - next. */
+		uint32_t free = classic_mem_free_space();
+		r->d[0] = (int32_t)free;
+		r->a[0] = free;
+		return 0;
+	}
+
+	/* ---- Sound Manager trap: D0 + A0 ---- */
+	case 0xA43C:   /* SoundManager: sound manager dispatch. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+
+	/* ---- Toolbox traps: D0 + A0 ---- */
+	case 0xA933: { /* AppendMenu: A0 -> menu ID (int16), D0 -> Pascal string.
+	               Append the string as a menu item. */
+		if (!r->a[0] || !mem_mapped(r->a[0], 2)) {
+			r->d[0] = 0; r->a[0] = 0; return 0;
+		}
+		int16_t menu_id = (int16_t)ld16(r->a[0]);
+		if (!r->d[0] || !mem_mapped(r->d[0], 1)) {
+			r->d[0] = 0; r->a[0] = 0; return 0;
+		}
+		uint8_t tlen = ld8(r->d[0]);
+		if (tlen > 255) tlen = 255;
+		char title_buf[256] = {0};
+		if (tlen > 0 && mem_mapped(r->d[0] + 1, tlen)) {
+			for (uint8_t i = 0; i < tlen; i++)
+				title_buf[i] = (char)ld8(r->d[0] + 1 + i);
+			title_buf[tlen] = '\0';
+		}
+		classic_carbon_menu_append(menu_id, title_buf[0] ? title_buf : "Item");
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
+	case 0xA94D: case 0xA98D: case 0xA9AD: case 0xA9BF: case 0xA9C9:
+	case 0xA9F2: case 0xA9FA: case 0xA9FF:
+	case 0xA979: case 0xA97B: case 0xA992: case 0xA9CC:
+	case 0xA89B: case 0xA89E: case 0xA8A7: case 0xA8A9: case 0xA8AA:
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+
+	case 0xA998:   /* Count1Types: count unique resource types among loaded resources. */
+		r->d[0] = classic_res_count_types();
+		r->a[0] = 0;
+		return 0;
+	case 0xA999: { /* Get1Resource: load resource by type and ID from current file.
+	               D0 = type, D1 = ID. Output: D0 = noErr, A0 = handle. */
+		uint32_t type = r->d[0];
+		int16_t id = (int16_t)r->d[1];
+		classic_res_getresource(r, type, id);
+		return 0;
+	}
+	case 0xA9A7: { /* Count1Resources: count resources of a type in current file.
+	               D0 = type. Output: D0 = count. */
+		return classic_res_countresources(r, r->d[0]);
+	}
+
+	/* ---- CFM traps: D0 + A0 ---- */
+	case 0xAA02: case 0xAA96: case 0xAB48: case 0xACA2: case 0xADCA:
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
@@ -1488,11 +1569,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA9EF:   /* MaxBlockSys: largest free block in system heap. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA220:   /* PurgeSpace: free space after purge. */
-		r->d[0] = 0;
+	case 0xA220:   /* PurgeSpace: D0 = total free space after purge. */
+		r->d[0] = (int32_t)classic_mem_free_space();
 		return 0;
-	case 0xA221:   /* PurgeSpaceSys: free space in system heap. */
-		r->d[0] = 0;
+	case 0xA221:   /* PurgeSpaceSys: D0 = free space in system heap. */
+		r->d[0] = (int32_t)classic_mem_free_space();
 		return 0;
 	case 0xA222:   /* HandleZone: zone containing handle. */
 		r->d[0] = 0;

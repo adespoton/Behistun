@@ -695,3 +695,9 @@ void classic_mem_dump(FILE *out) {
 	}
 	if (!any) fprintf(out, "classic68k:   (none)\n");
 }
+
+/* Return total free bytes in the application heap (bump allocator). */
+uint32_t classic_mem_free_space(void) {
+	if (!g_mem_inited) return 0;
+	return g_heap_limit > g_heap_next ? g_heap_limit - g_heap_next : 0;
+}

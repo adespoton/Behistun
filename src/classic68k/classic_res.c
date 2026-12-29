@@ -264,6 +264,26 @@ int classic_res_countresources(m68k_regs_t *r, uint32_t type) {
 	return 0;
 }
 
+/* Count unique resource types among all loaded resources. */
+int classic_res_count_types(void) {
+	uint16_t count = 0;
+	uint32_t seen[CLASSIC_RES_MAX];
+	int nseen = 0;
+	for (int i = 0; i < CLASSIC_RES_MAX; i++) {
+		if (!g_resources[i].in_use) continue;
+		int dup = 0;
+		for (int j = 0; j < nseen; j++) {
+			if (seen[j] == g_resources[i].type) { dup = 1; break; }
+		}
+		if (!dup) {
+			if (nseen < CLASSIC_RES_MAX) seen[nseen] = g_resources[i].type;
+			nseen++;
+			count++;
+		}
+	}
+	return count;
+}
+
 /* Dump all resources (for debugging/tracing). */
 void classic_res_dump(FILE *out) {
 	if (!out) out = stderr;
