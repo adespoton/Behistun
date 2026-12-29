@@ -1228,39 +1228,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	}
-	case 0xA945:   /* CheckItem: check/uncheck menu item. */
-	{
-		/* CheckItem: A0 = menu handle, D0 = item, D1 = check (0=unchecked, 1=checked). */
-		if (r->a[0]) {
-			int16_t menu_id = (int16_t)ld16(r->a[0]);
-			classic_carbon_menu_check(menu_id, (int16_t)r->d[0], (int16_t)r->d[1]);
-		}
-		r->d[0] = 0;
-		r->a[0] = 0;
-		return 0;
-	}
-	case 0xA948:   /* CalcMenuSize: calculate menu size. */
-	{
-		/* CalcMenuSize: A0 = menu handle, D0 = result (height). */
-		if (r->a[0]) {
-			int16_t menu_id = (int16_t)ld16(r->a[0]);
-			int nitems = classic_carbon_menu_calc_size(menu_id);
-			r->d[0] = (uint32_t)nitems * 16;   /* approx 16px per item */
-		} else {
-			r->d[0] = 0;
-		}
-		r->a[0] = 0;
-		return 0;
-	}
-	case 0xA949:   /* GetMenuHandle: get menu handle by ID. */
-	{
-		/* GetMenuHandle: D0 = menu ID, A0 = handle (output). */
-		uint32_t handle = 0;
-		classic_carbon_menu_get_handle((int16_t)r->d[0], &handle);
-		r->a[0] = handle;
-		r->d[0] = 0;
-		return 0;
-	}
 	}
 
 	/* Control Manager traps (CLASSIC: Carbon front end). */
