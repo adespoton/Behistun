@@ -224,10 +224,11 @@ int classic_qd_newwindow(uint32_t *a0_out, uint32_t *d0_out,
 
 	/* Fill in the window record. */
 	if (bounds_ptr && mem_mapped(bounds_ptr, 8)) {
-		g_windows[slot].rect_top    = ld16(bounds_ptr + WIN_RECT_TOP);
-		g_windows[slot].rect_left   = ld16(bounds_ptr + WIN_RECT_LEFT);
-		g_windows[slot].rect_bottom = ld16(bounds_ptr + WIN_RECT_BOTTOM);
-		g_windows[slot].rect_right  = ld16(bounds_ptr + WIN_RECT_RIGHT);
+		/* bounds_ptr points to a Rect { top, left, bottom, right } */
+		g_windows[slot].rect_top    = ld16(bounds_ptr + 0);
+		g_windows[slot].rect_left   = ld16(bounds_ptr + 2);
+		g_windows[slot].rect_bottom = ld16(bounds_ptr + 4);
+		g_windows[slot].rect_right  = ld16(bounds_ptr + 6);
 		st16(wr_data + WIN_RECT_TOP,    g_windows[slot].rect_top);
 		st16(wr_data + WIN_RECT_LEFT,   g_windows[slot].rect_left);
 		st16(wr_data + WIN_RECT_BOTTOM, g_windows[slot].rect_bottom);
@@ -256,12 +257,12 @@ int classic_qd_newwindow(uint32_t *a0_out, uint32_t *d0_out,
 	g_windows[slot].highlighted = 0;
 
 	/* Link into window chain: new window becomes front. */
+	uint32_t old_front = g_front_window;
 	g_windows[slot].highlighted = 0;   /* front window is highlighted */
 	qd_lm_st32(WM_FRONT_WINDOW, window_ptr);
 	g_front_window = window_ptr;
 
 	/* Store window chain link (next window = previous front). */
-	uint32_t old_front = qd_lm_ld32(WM_FRONT_WINDOW);
 	st32(wr_data + WIN_PTR, old_front);
 	st32(wr_data + WIN_WINDOW, window_ptr);   /* self-pointer */
 	st32(wr_data + WIN_REF_CON, 0);
@@ -275,7 +276,11 @@ int classic_qd_showwindow(uint32_t window_ptr) {
 	int slot = qd_window_slot_by_ptr(window_ptr);
 	if (slot < 0) return -1;
 	g_windows[slot].visible = 1;
-	st32(window_ptr + WIN_VISIBLE, 1);
+	uint32_t wr_data;
+	if (classic_mem_resolve_handle(window_ptr, &wr_data) == 0 &&
+	    mem_mapped(wr_data + WIN_VISIBLE, 4)) {
+		st32(wr_data + WIN_VISIBLE, 1);
+	}
 	return 0;
 }
 
@@ -283,7 +288,11 @@ int classic_qd_hidewindow(uint32_t window_ptr) {
 	int slot = qd_window_slot_by_ptr(window_ptr);
 	if (slot < 0) return -1;
 	g_windows[slot].visible = 0;
-	st32(window_ptr + WIN_VISIBLE, 0);
+	uint32_t wr_data;
+	if (classic_mem_resolve_handle(window_ptr, &wr_data) == 0 &&
+	    mem_mapped(wr_data + WIN_VISIBLE, 4)) {
+		st32(wr_data + WIN_VISIBLE, 0);
+	}
 	return 0;
 }
 

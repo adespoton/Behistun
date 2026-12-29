@@ -9,7 +9,7 @@ SDK="-F$(xcrun --show-sdk-path)/System/Library/Frameworks/OpenDirectory.framewor
 FRAMEWORKS="-framework CoreFoundation -framework CoreGraphics -framework IOSurface \
   -framework Security -framework IOKit -framework SystemConfiguration -framework CoreText \
   -framework OpenGL -framework AudioUnit -framework CoreAudio -framework AudioToolbox \
-  -framework CoreMIDI -framework OpenDirectory -framework CoreServices -framework ApplicationServices -framework Carbon \
+  -framework CoreMIDI -framework OpenDirectory -framework CoreServices -framework ApplicationServices -framework Carbon -framework Cocoa \
   -lobjc -lffi"
 CFLAGS="-arch arm64 -mmacosx-version-min=11.0 -O2 -g -std=gnu11 -ffp-model=strict \
   -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
@@ -42,6 +42,8 @@ clang $CFLAGS -c $ROOT/src/classic68k/classic_res.c \
     -o tests/classic68k/build/classic_res.o
 clang $CFLAGS -c $ROOT/src/classic68k/classic_qd.c \
     -o tests/classic68k/build/classic_qd.o
+clang $CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_carbon.m \
+    -o tests/classic68k/build/classic_carbon.o
 clang $CFLAGS -c $ROOT/src/classic68k/classic_pef.c \
     -o tests/classic68k/build/classic_pef.o
 
@@ -72,8 +74,31 @@ clang -arch arm64 -o tests/classic68k/build/test_classic3 \
   tests/classic68k/build/classic_mem.o \
   tests/classic68k/build/classic_res.o \
   tests/classic68k/build/classic_qd.o \
+  tests/classic68k/build/classic_carbon.o \
   tests/classic68k/build/classic_pef.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
-echo "built tests/classic68k/build/test_po and test_classic3"
+# End-to-end GUI test (AppKit/Carbon front end).
+clang $CFLAGS -c tests/classic68k/test_gui.c \
+    -o tests/classic68k/build/test_gui.o
+clang -arch arm64 -o tests/classic68k/build/test_gui \
+  tests/classic68k/build/test_gui.o \
+  tests/classic68k/build/m68k.o \
+  tests/classic68k/build/classic68k_bridge.o \
+  tests/classic68k/build/classic.o \
+  tests/classic68k/build/resource_fork.o \
+  tests/classic68k/build/trap_registry.o \
+  tests/classic68k/build/trap_dispatch.o \
+  tests/classic68k/build/a5world.o \
+  tests/classic68k/build/lowmem.o \
+  tests/classic68k/build/classic_run.o \
+  tests/classic68k/build/classic_mem.o \
+  tests/classic68k/build/classic_res.o \
+  tests/classic68k/build/classic_qd.o \
+  tests/classic68k/build/classic_carbon.o \
+  tests/classic68k/build/classic_pef.o \
+  $TRANS/build/lib/libppx.a \
+  $SDK $FRAMEWORKS
+
+echo "built tests/classic68k/build/test_po, test_classic3, and test_gui"

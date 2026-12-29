@@ -25,6 +25,7 @@
 #include "classic_mem.h"   /* classic_mem_* */
 #include "classic_res.h"   /* classic_res_* */
 #include "classic_qd.h"    /* classic_qd_* */
+#include "classic_carbon.h" /* classic_carbon_* */
 #include "classic_pef.h"   /* classic_cfm_* */
 
 #include <stdio.h>
@@ -575,48 +576,99 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Window Manager traps (CLASSIC: real window records in guest memory). */
+	/* Window Manager traps (CLASSIC: real window records in guest memory
+	   plus Carbon front end for actual display). */
 	switch (word) {
 	case 0xA93B:   /* HideWindow: A0 = window pointer. */
 		classic_qd_hidewindow(r->a[0]);
+		classic_carbon_window_hide(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA93C:   /* SelectWindow: A0 = window pointer. */
 		classic_qd_selectwindow(r->a[0]);
+		classic_carbon_window_show(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA93D:   /* NewWindow: A0 = storage, D0 = bounds, D1 = title, D2 = visible, D3 = procID. */
+	{
+		/* Read title string from guest memory. */
+		char title_buf[256] = {0};
+		if (r->d[1] && mem_mapped(r->d[1], 1)) {
+			uint8_t tlen = ld8(r->d[1]);
+			if (tlen > 255) tlen = 255;
+			if (mem_mapped(r->d[1] + 1, tlen)) {
+				for (uint8_t i = 0; i < tlen; i++) {
+					title_buf[i] = (char)ld8(r->d[1] + 1 + i);
+				}
+				title_buf[tlen] = '\0';
+			}
+		}
+		/* Read bounds rect from guest memory. */
+		int16_t top = 0, left = 0, bottom = 100, right = 200;
+		int visible = (r->d[2] != 0);
+		if (r->d[0] && mem_mapped(r->d[0], 8)) {
+			top = (int16_t)ld16(r->d[0]);
+			left = (int16_t)ld16(r->d[0] + 2);
+			bottom = (int16_t)ld16(r->d[0] + 4);
+			right = (int16_t)ld16(r->d[0] + 6);
+		}
 		classic_qd_newwindow(&r->a[0], &r->d[0], r->a[0], r->d[0], r->d[1],
 			r->d[2], r->d[3]);
+		if (r->a[0] != 0) {
+			classic_carbon_window_create(r->a[0],
+				title_buf[0] ? title_buf : "Untitled",
+				top, left, bottom, right, visible);
+		}
 		return 0;
+	}
 	case 0xA93E:   /* CloseWindow: A0 = window pointer. */
 		classic_qd_closewindow(r->a[0]);
+		classic_carbon_window_close(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA944:   /* SendBehind: A0 = window, D0 = behind. */
 		(void)r->d[0];
 		classic_qd_selectwindow(r->a[0]);
+		classic_carbon_window_show(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA94C:   /* HiliteWindow: A0 = window, D0 = highlight. */
 		classic_qd_selectwindow(r->a[0]);
+		classic_carbon_window_show(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA950:   /* ShowWindow: A0 = window pointer. */
 		classic_qd_showwindow(r->a[0]);
+		classic_carbon_window_show(r->a[0]);
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
 	case 0xA951:   /* SetWTitle: A0 = window, D0 = title. */
+	{
+		/* Read title string from guest memory. */
+		char title_buf[256] = {0};
+		if (r->d[0] && mem_mapped(r->d[0], 1)) {
+			uint8_t tlen = ld8(r->d[0]);
+			if (tlen > 255) tlen = 255;
+			if (mem_mapped(r->d[0] + 1, tlen)) {
+				for (uint8_t i = 0; i < tlen; i++) {
+					title_buf[i] = (char)ld8(r->d[0] + 1 + i);
+				}
+				title_buf[tlen] = '\0';
+			}
+		}
 		classic_qd_setwtitle(r->a[0], r->d[0]);
+		classic_carbon_window_set_title(r->a[0],
+			title_buf[0] ? title_buf : "Untitled");
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	}
 	case 0xA952:   /* GetNewWindow: D0 = window ID. */
 		/* Not implemented: window template from resource. */
 		r->d[0] = 0;
@@ -629,14 +681,53 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Menu Manager traps (CLASSIC: headless stubs). */
+	/* Menu Manager traps (CLASSIC: headless stubs plus Carbon front end). */
 	switch (word) {
 	case 0xA930:   /* InitMenus: no args. */
+		classic_carbon_init();
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA931:   /* NewMenu: D0 = menu ID, D1 = title. */
+	{
+		/* Read title string from guest memory. */
+		char title_buf[256] = {0};
+		if (r->d[1] && mem_mapped(r->d[1], 1)) {
+			uint8_t tlen = ld8(r->d[1]);
+			if (tlen > 255) tlen = 255;
+			if (mem_mapped(r->d[1] + 1, tlen)) {
+				for (uint8_t i = 0; i < tlen; i++) {
+					title_buf[i] = (char)ld8(r->d[1] + 1 + i);
+				}
+				title_buf[tlen] = '\0';
+			}
+		}
+		classic_carbon_menu_create((int16_t)r->d[0],
+			title_buf[0] ? title_buf : "Untitled");
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
+	}
 	case 0xA932:   /* DisposeMenu: A0 = menu handle. */
+		/* A0 points to menu resource ID. */
+		if (r->a[0] && mem_mapped(r->a[0], 2)) {
+			int16_t menu_id = (int16_t)ld16(r->a[0]);
+			classic_carbon_menu_dispose(menu_id);
+		}
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA934:   /* SetMenuBar: A0 = menu bar. */
+		classic_carbon_set_menubar(r->a[0]);
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA935:   /* GetMenuBar: no args. */
+		r->d[0] = 0;
+		r->a[0] = 0;
+		return 0;
 	case 0xA936:   /* DrawMenuBar: no args. */
+		classic_carbon_draw_menubar();
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;

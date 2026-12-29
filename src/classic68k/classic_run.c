@@ -17,6 +17,7 @@
 #include "classic_mem.h"   /* classic_mem_init */
 #include "classic_res.h"   /* classic_res_init */
 #include "classic_qd.h"    /* classic_qd_shutdown */
+#include "classic_carbon.h" /* classic_carbon_init/poll/shutdown */
 #include "classic_pef.h"   /* classic_pef_load */
 
 #include <stdio.h>
@@ -88,6 +89,19 @@ skip_code0:
 		return CLASSIC_ERR_FAILURE;
 	}
 
+	/* Map the application heap so direct memory access (e.g. through A5/A6)
+	   works before any Memory Manager allocation. */
+	uint32_t heap_pg_start = l->mem.app_heap_start & 0xFFFFF000u;
+	uint32_t heap_pg_end = (l->mem.app_heap_limit + 0xFFFu) & 0xFFFFF000u;
+	for (uint32_t pg = heap_pg_start; pg < heap_pg_end; pg += 0x1000u) {
+		if (!mem_mapped(pg, 0x1000u)) {
+			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) {
+				fprintf(err, "LaunchCFMApp: %s: cannot map application heap\n", app->path);
+				return CLASSIC_ERR_FAILURE;
+			}
+		}
+	}
+
 	/* Store CODE 0 bytes (in guest memory) for segment loading (LoadSeg). */
 	l->code0_bytes = (const uint8_t *)(uintptr_t)(g_mem + app->code0_at);
 	l->code0_len = app->code0_len;
@@ -112,6 +126,19 @@ skip_code0:
 	   below CODE 0 without faulting. Map 2MB from 0x0-0x200000. */
 	if (!mem_mapped(0x0, 0x200000)) {
 		mem_alloc(0x0, 0x200000, MEM_FIXED);
+	}
+
+	/* Map the stack region (full-descending) with headroom on both sides so
+	   positive displacements from SP also land in mapped memory. */
+	uint32_t stack_pg_bot = (l->mem.stack_top - 0x10000u) & 0xFFFFF000u;
+	uint32_t stack_pg_top = (l->mem.stack_top + 0x4000u) & 0xFFFFF000u;
+	for (uint32_t pg = stack_pg_bot; pg <= stack_pg_top; pg += 0x1000u) {
+		if (!mem_mapped(pg, 0x1000u)) {
+			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) {
+				fprintf(err, "LaunchCFMApp: %s: cannot map stack page 0x%08x\n", app->path, pg);
+				return CLASSIC_ERR_FAILURE;
+			}
+		}
 	}
 
 	/* Initialize low-memory globals. */
@@ -143,6 +170,9 @@ skip_code0:
 	}
 	/* Set A6 to A5 (stack frame pointer; applications use LINK/UNLK with A6). */
 	l->m68k->a[6] = l->m68k->a[5];
+	/* Set A4 to A5 as well; many 68k apps use A4 as a scratch/base register
+	   at startup and expect it to point to application globals or code. */
+	l->m68k->a[4] = l->m68k->a[5];
 
 	/* Set up the trap dispatch context. */
 	l->dispatch.m68k = l->m68k;
@@ -161,8 +191,11 @@ skip_code0:
 int classic_run(struct classic_launch *l, FILE *err) {
 	if (!l || !l->m68k) return CLASSIC_EXIT_FAILURE;
 
-	fprintf(stderr, "DEBUG: classic_run starting, pc=0x%08X\n", l->m68k->pc);
-	fflush(stderr);
+	/* Initialize the Carbon front end before running the 68k code. */
+	if (classic_carbon_init() != 0) {
+		fprintf(err, "LaunchCFMApp: %s: cannot initialize Carbon front end\n", l->app.path);
+		return CLASSIC_EXIT_FAILURE;
+	}
 
 	uint32_t budget = 50000u;   /* instructions between host polls (like Darling) */
 	for (;;) {
@@ -180,6 +213,7 @@ int classic_run(struct classic_launch *l, FILE *err) {
 			if (result == CLASSIC_DISPATCH_EXIT) {
 				fprintf(stderr, "classic68k: %s exited cleanly (ExitToShell)\n", l->app.path);
 				if (classic68k_trace_traps) classic68k_trace_dump(stderr);
+				classic_carbon_shutdown();
 				return 0;
 			}
 			break;
@@ -187,10 +221,18 @@ int classic_run(struct classic_launch *l, FILE *err) {
 		case M68K_EVENT_KIND(M68K_EVENT_HALT):
 			fprintf(stderr, "classic68k: %s halted (STOP instruction)\n", l->app.path);
 			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
+			classic_carbon_shutdown();
 			return 0;
 		case M68K_EVENT_KIND(M68K_EVENT_POLL):
 			/* Sync the host clock into low memory between slices. */
 			classic_lowmem_clock_sync();
+			/* Poll Carbon events (window updates, key presses, Command-Q). */
+			if (classic_carbon_poll() != 0) {
+				/* Command-Q requested: quit the application. */
+				fprintf(stderr, "classic68k: %s quit via Command-Q\n", l->app.path);
+				classic_carbon_shutdown();
+				return 0;
+			}
 			break;
 		case M68K_EVENT_KIND(M68K_EVENT_FAULT):
 			fprintf(err, "LaunchCFMApp: %s: fault at pc 0x%08x\n", l->app.path, l->m68k->pc);
@@ -199,11 +241,13 @@ int classic_run(struct classic_launch *l, FILE *err) {
 					i, l->m68k->d[i], i, l->m68k->a[i]);
 			fprintf(err, "  SR=0x%04x\n", l->m68k->sr);
 			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
+			classic_carbon_shutdown();
 			return CLASSIC_EXIT_FAILURE;
 		default:
 			fprintf(err, "LaunchCFMApp: %s: unknown event kind %u\n", l->app.path,
 				M68K_EVENT_KIND(ev));
 			if (classic68k_trace_traps) classic68k_trace_dump(stderr);
+			classic_carbon_shutdown();
 			return CLASSIC_EXIT_FAILURE;
 		}
 	}
@@ -213,6 +257,7 @@ void classic_launch_free(struct classic_launch *l) {
 	if (!l) return;
 	if (l->m68k) m68k_destroy(l->m68k);
 	l->m68k = NULL;
+	classic_carbon_shutdown();   /* shut down Carbon front end */
 	classic_free_app(&l->app);
 	classic_res_shutdown();   /* drop g_res_fork_buf (now freed by classic_free_app) */
 	classic_qd_shutdown();    /* reset QD/window/event state */

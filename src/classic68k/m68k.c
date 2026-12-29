@@ -67,6 +67,15 @@ static uint32_t wrap24(const m68k_regs_t *r, uint32_t a) {
     return a;
 }
 
+/* Stack pointer access: A7 aliases the active stack pointer. */
+static uint32_t get_sp(m68k_regs_t *r) {
+    return (r->sr & 0x2000) ? r->ssp : r->usp;
+}
+static void set_sp(m68k_regs_t *r, uint32_t sp) {
+    if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+    r->a[7] = sp;
+}
+
 /* Read a value from memory at address a, with size. */
 static int mem_read(uint32_t a, uint32_t sz, uint32_t *val) {
     if (!mem_mapped(a, sz)) return -1;
@@ -165,8 +174,9 @@ static int ea_read_src(m68k_regs_t *r, uint32_t insn,
         case 2: /* PC indirect with displacement */
             {
                 int16_t disp;
+                uint32_t ext_pc = *pc;
                 if (read_next16(r, pc, &disp) != 0) return -1;
-                a = wrap24(r, *pc + (uint32_t)disp);
+                a = wrap24(r, ext_pc + (uint32_t)disp);
                 if (mem_read(a, sz, &val) != 0) return -1;
             }
             break;
@@ -236,7 +246,7 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
    Computes the effective address value without reading memory.
    `pc` is advanced for modes that need following words.
    Returns 0 on success, -1 on fault. */
-static int ea_addr(const m68k_regs_t *r, uint32_t insn,
+static int ea_addr(m68k_regs_t *r, uint32_t insn,
                    uint32_t size, uint32_t *pc,
                    uint32_t *addr_out) {
     uint32_t mode = EA_MODE(insn);
@@ -250,6 +260,14 @@ static int ea_addr(const m68k_regs_t *r, uint32_t insn,
         break;
     case EA_AI:
         a = wrap24(r, r->a[reg]);
+        break;
+    case EA_AIPI:
+        a = wrap24(r, r->a[reg]);
+        r->a[reg] = wrap24(r, r->a[reg] + sz);
+        break;
+    case EA_AIPD:
+        a = wrap24(r, r->a[reg] - sz);
+        r->a[reg] = a;
         break;
     case EA_AID: {
         int16_t disp;
@@ -272,8 +290,9 @@ static int ea_addr(const m68k_regs_t *r, uint32_t insn,
         case 2: /* PC indirect with displacement */
             {
                 int16_t disp;
+                uint32_t ext_pc = *pc;
                 if (read_next16(r, pc, &disp) != 0) return -1;
-                a = wrap24(r, *pc + (uint32_t)disp);
+                a = wrap24(r, ext_pc + (uint32_t)disp);
             }
             break;
         default:
@@ -363,6 +382,62 @@ static int cc_true(m68k_regs_t *r, uint32_t cc) {
 }
 
 /* ------------------------------------------------------------------ */
+/* MOVE.<size> <ea>,<ea> for opcodes 0x1 (B), 0x3 (W), 0x2 (L).
+   68000 layout: source EA in bits 5-3 (mode), 2-0 (reg);
+   destination EA in bits 8-6 (mode), 11-9 (reg). */
+static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc) {
+    uint32_t npc = pc + 2;
+    uint32_t src_mode = EA_MODE(w);
+    uint32_t src_reg = EA_REG(w);
+    uint32_t src_ea = (src_mode << 3) | src_reg;
+    uint32_t dst_mode = (w >> 6) & 7u;
+    uint32_t dst_reg = (w >> 9) & 7u;
+    uint32_t dst_ea = (dst_mode << 3) | dst_reg;
+    uint32_t val;
+
+    if (dst_mode == EA_AN) {
+        /* MOVE to address register sign-extends word operands. */
+        if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
+            return M68K_EVENT_FAULT;
+        if (size == SIZE_W) {
+            int16_t sv = (int16_t)(val & 0xFFFFu);
+            r->a[dst_reg] = (uint32_t)sv;
+        } else {
+            r->a[dst_reg] = wrap24(r, val);
+        }
+        r->pc = npc;
+        return 0;
+    }
+    if (src_mode == EA_DN && dst_mode == EA_DN) {
+        uint32_t mask = (size == SIZE_B) ? 0xFFu : (size == SIZE_W) ? 0xFFFFu : 0xFFFFFFFFu;
+        r->d[dst_reg] = (r->d[dst_reg] & ~mask) | (r->d[src_reg] & mask);
+        r->pc = npc;
+        return 0;
+    }
+    if (src_mode == EA_DN) {
+        if (ea_write_dst(r, dst_ea, size, &npc, r->d[src_reg]) != 0)
+            return M68K_EVENT_FAULT;
+        r->pc = npc;
+        return 0;
+    }
+    if (src_mode == EA_AN) {
+        if (ea_write_dst(r, dst_ea, size, &npc, r->a[src_reg]) != 0)
+            return M68K_EVENT_FAULT;
+        r->pc = npc;
+        return 0;
+    }
+    if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
+        return M68K_EVENT_FAULT;
+    if (dst_mode == EA_DN) {
+        uint32_t mask = (size == SIZE_B) ? 0xFFu : (size == SIZE_W) ? 0xFFFFu : 0xFFFFFFFFu;
+        r->d[dst_reg] = (r->d[dst_reg] & ~mask) | (val & mask);
+    } else if (ea_write_dst(r, dst_ea, size, &npc, val) != 0) {
+        return M68K_EVENT_FAULT;
+    }
+    r->pc = npc;
+    return 0;
+}
+
 /* instruction execution. Returns an M68K_EVENT_*; r->pc is updated for normal advance. */
 
 static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
@@ -373,94 +448,96 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
 
     switch (op) {
     /* ------------------------------------------------------------------ */
-    /* MOVE.<size> <ea>,<ea> (opcode 0000).
-       Source EA: mode in bits 5-3, reg in bits 2-0.
-       Dest  EA: mode in bits 11-9, reg in bits 8-6. */
+    /* Group 0: ORI/ANDI/SUBI/EORI/CMPI #imm,<ea>; BTST/BCHG/BCLR/BSET Dn,<ea>.
+       Bits 11-8 = op, bits 7-6 = size, bits 5-0 = destination EA. */
     case 0x0: {
-        uint32_t src_mode = EA_MODE(w);
-        uint32_t src_reg = EA_REG(w);
-        uint32_t dst_mode = (w >> 9) & 7u;
-        uint32_t dst_reg = (w >> 6) & 7u;
-        uint32_t val;
+        uint32_t group = (w >> 8) & 0xFu;
+        uint32_t sz_bits = (w >> 6) & 3u;
+        uint32_t ea_insn = w & 0x3Fu;
+        uint32_t dst_mode = (w >> 3) & 7u;
+        uint32_t dst_reg = w & 7u;
 
-        /* Bit operations: BTST dynamic (0000 0100 size mode reg).
-           BTST Dn,Dn: test bit src_reg of dst_reg.
-           Encoding: 0000 0100 size src_reg(3) dst_reg(3). */
-        if ((w & 0xFF00) == 0x0400) {
-            uint32_t bit_src = (w >> 3) & 7u;   /* bits 5-3: source (bit number) */
-            uint32_t bit_dst = w & 7u;           /* bits 2-0: dest register */
-            uint32_t bit = r->d[bit_src] & 31u;
-            uint32_t val = r->d[bit_dst];
-            r->d[bit_dst] = (val & (1u << bit)) ? 0xFFu : 0u; /* Z flag proxy */
-            r->pc = npc;
-            return 0;
-        }
-
-        /* MOVE Dn, Dm: both data register direct */
-        if (src_mode == EA_DN && dst_mode == EA_DN) {
-            r->d[dst_reg] = r->d[src_reg];
-            r->pc = npc;
-            return 0;
-        }
-        /* MOVE <ea>, Dn: source EA -> data register.
-           Construct standard EA insn for ea_read_src. */
-        if (dst_mode == EA_DN) {
-            uint32_t src_ea = (src_mode << 3) | src_reg;
-            if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
-                return M68K_EVENT_FAULT;
-            r->d[dst_reg] = val;
-            r->pc = npc;
-            return 0;
-        }
-        /* MOVE <ea>, An: source EA -> address register.
-           Construct standard EA insn for ea_read_src. */
-        if (dst_mode == EA_AN) {
-            uint32_t src_ea = (src_mode << 3) | src_reg;
-            if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
-                return M68K_EVENT_FAULT;
-            if (size == SIZE_W) {
-                int16_t sv = (int16_t)(val & 0xFFFFu);
-                r->a[dst_reg] = (uint32_t)sv;
-            } else {
-                r->a[dst_reg] = wrap24(r, val);
+        /* Bit test/change/clear/set dynamic: 0000 Dn(3) 1 tt mmm rrr
+           (bit 8 = 1, bits 7-6 = 00 BTST / 01 BCHG / 10 BCLR / 11 BSET). */
+        if ((w & 0x0100u) != 0 && EA_MODE(w) != 1u) {
+            uint32_t bit_num = (w >> 9) & 7u;   /* Dn giving bit index */
+            uint32_t bit = r->d[bit_num] & 31u;
+            uint32_t subop = (w >> 6) & 3u;
+            uint32_t ea_mode = (w >> 3) & 7u;
+            uint32_t ea_reg = w & 7u;
+            if (ea_mode == EA_DN) {
+                uint32_t v = r->d[ea_reg];
+                uint32_t m = 1u << bit;
+                uint32_t old = (v & m) != 0;
+                if (subop == 1u) v ^= m;
+                else if (subop == 2u) v &= ~m;
+                else if (subop == 3u) v |= m;
+                r->d[ea_reg] = (v & ~0xFFu) | (old ? 0xFFu : 0u);
+            } else if (ea_mode <= 6u) {
+                uint32_t addr;
+                uint32_t ea = (ea_mode << 3) | ea_reg;
+                if (ea_addr(r, ea, SIZE_B, &npc, &addr) != 0)
+                    return M68K_EVENT_FAULT;
+                if (mem_mapped(addr, 1)) {
+                    uint8_t v = ld8(addr);
+                    uint8_t m = (uint8_t)(1u << bit);
+                    if (subop == 1u) v ^= m;
+                    else if (subop == 2u) v &= (uint8_t)~m;
+                    else if (subop == 3u) v |= m;
+                    st8(addr, v);
+                }
             }
             r->pc = npc;
             return 0;
         }
-        /* MOVE Dn, <ea>: data register -> destination EA.
-           Construct standard EA insn for ea_write_dst. */
-        if (src_mode == EA_DN) {
-            uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-            if (ea_write_dst(r, dst_ea, size, &npc, r->d[src_reg]) != 0)
+
+        /* Immediate arithmetic/logic ops: size 00=B, 01=W, 10=L. */
+        if (sz_bits <= 2u && (group == 0u || group == 2u || group == 4u ||
+                              group == 6u || group == 0xCu)) {
+            uint32_t sz = size_bytes(sz_bits);
+            uint32_t imm, dst, addr;
+            uint32_t mask = (sz == 1u) ? 0xFFu : (sz == 2u) ? 0xFFFFu : 0xFFFFFFFFu;
+            if (ea_imm(r, npc, sz, &imm, &npc) != 0) return M68K_EVENT_FAULT;
+            if (dst_mode != EA_DN &&
+                ea_addr(r, ea_insn, sz, &npc, &addr) != 0)
                 return M68K_EVENT_FAULT;
+            if (dst_mode == EA_DN) {
+                dst = r->d[dst_reg] & mask;
+            } else {
+                uint32_t val = 0;
+                if (mem_read(addr, sz, &val) != 0) return M68K_EVENT_FAULT;
+                dst = val & mask;
+            }
+            uint32_t res = dst;
+            switch (group) {
+            case 0u: res = dst | imm; break;    /* ORI */
+            case 2u: res = dst & imm; break;    /* ANDI */
+            case 4u: res = dst - imm; break;    /* SUBI */
+            case 6u: res = dst ^ imm; break;    /* EORI */
+            case 0xCu: break;                   /* CMPI: compare only */
+            }
+            res &= mask;
+            if (group != 0xCu) {
+                if (dst_mode == EA_DN) {
+                    r->d[dst_reg] = (r->d[dst_reg] & ~mask) | res;
+                } else if (mem_write(addr, sz, res) != 0) {
+                    return M68K_EVENT_FAULT;
+                }
+            }
             r->pc = npc;
             return 0;
         }
-        /* MOVE An, <ea>: address register -> destination EA.
-           Construct standard EA insn for ea_write_dst. */
-        if (src_mode == EA_AN) {
-            uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-            if (ea_write_dst(r, dst_ea, size, &npc, r->a[src_reg]) != 0)
-                return M68K_EVENT_FAULT;
-            r->pc = npc;
-            return 0;
-        }
-        /* MOVE <ea>, <ea>: source EA -> destination EA (via temp).
-           Not strictly valid on 68000, but some software uses it. */
-        {
-            uint32_t src_ea = (src_mode << 3) | src_reg;
-            uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-            if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
-                return M68K_EVENT_FAULT;
-            if (ea_write_dst(r, dst_ea, size, &npc, val) != 0)
-                return M68K_EVENT_FAULT;
-            r->pc = npc;
-            return 0;
-        }
-        /* Unknown MOVE encoding: skip. */
         r->pc = npc;
         return 0;
     }
+    /* MOVE.B / MOVE.W / MOVE.L (opcodes 0x1, 0x3, 0x2 respectively).
+       MOVEA.W/L are encoded as MOVE with an address-register destination. */
+    case 0x1:
+        return exec_move(r, w, SIZE_B, pc);
+    case 0x2:
+        return exec_move(r, w, SIZE_L, pc);
+    case 0x3:
+        return exec_move(r, w, SIZE_W, pc);
 
     /* MOVEC: move to/from control register (68020+).
        Encoding: 0000 0010 size r/mm reg cr
@@ -488,96 +565,6 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         }
         r->pc = npc;
         return 0;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* MOVE.L <ea>,<ea> (opcode 0010).
-       For MOVE.L Dn,<ea>: source register in bits 5-3, destination EA in bits 11-6.
-       For MOVE.L <ea>,Dn: source EA in bits 7-6 (mode), 5-3 (reg), dest Dn in bits 2-0.
-       For MOVE.L #imm,<ea>: source immediate in bits 5-0 (std EA), dest EA in bits 11-6. */
-    case 0x2: {
-        uint32_t dst_mode = (w >> 9) & 7u;   /* bits 11-9: destination EA mode */
-        uint32_t dst_reg = (w >> 6) & 7u;    /* bits 8-6:  destination EA register */
-        uint32_t val;
-
-        /* MOVE.L #imm, <ea>: immediate source (standard EA encoding in bits 5-0:
-           mode=7, reg=4). */
-        if (EA_MODE(w) == EA_IMM && EA_REG(w) == 4u) {
-            if (ea_imm(r, npc, SIZE_L, &val, &npc) != 0) return M68K_EVENT_FAULT;
-            if (dst_mode == EA_DN) {
-                r->d[dst_reg] = val;
-            } else if (dst_mode == EA_AN) {
-                r->a[dst_reg] = wrap24(r, val);
-            } else {
-                uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-                if (ea_write_dst(r, dst_ea, SIZE_L, &npc, val) != 0)
-                    return M68K_EVENT_FAULT;
-            }
-            r->pc = npc;
-            return 0;
-        }
-
-        /* MOVE.L <ea>, Dn: source EA -> data register.
-           Source EA mode in bits 7-6, register in bits 5-3 (non-standard layout). */
-        if (dst_mode == EA_DN) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
-            uint32_t src_ea = (src_mode << 3) | src_reg;
-            if (ea_read_src(r, src_ea, SIZE_L, &npc, &val) != 0)
-                return M68K_EVENT_FAULT;
-            r->d[dst_reg] = val;
-            r->pc = npc;
-            return 0;
-        }
-
-        /* MOVE.L Dn, <ea>: data register -> destination EA.
-           Only handle standard EA destination modes (0-6).  Mode 7 is
-           reserved/special in this encoding and not supported here. */
-        if (dst_mode <= 6u) {
-            uint32_t src_reg_dn = (w >> 3) & 7u;
-            uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-            if (ea_write_dst(r, dst_ea, SIZE_L, &npc, r->d[src_reg_dn]) != 0)
-                return M68K_EVENT_FAULT;
-            r->pc = npc;
-            return 0;
-        }
-        /* MOVE.L <ea>, <ea>: source EA -> destination EA (via temp). */
-        {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
-            uint32_t src_ea = (src_mode << 3) | src_reg;
-            uint32_t dst_ea = (dst_mode << 3) | dst_reg;
-            if (ea_read_src(r, src_ea, SIZE_L, &npc, &val) != 0)
-                return M68K_EVENT_FAULT;
-            if (ea_write_dst(r, dst_ea, SIZE_L, &npc, val) != 0)
-                return M68K_EVENT_FAULT;
-            r->pc = npc;
-            return 0;
-        }
-        /* Unknown MOVE.L encoding: skip. */
-        r->pc = npc;
-        return 0;
-    }
-
-    /* ------------------------------------------------------------------ */
-    /* MOVEA.<size> <ea>, An (opcode 0011). */
-    case 0x3: {
-        if ((w & 0xF000) == 0x3000) {
-            uint32_t an = (w >> 9) & 7u;
-            uint32_t addr;
-            if (ea_addr(r, w, size, &npc, &addr) != 0)
-                return M68K_EVENT_FAULT;
-            /* MOVEA.W sign-extends to 32 bits; MOVEA.L uses as-is. */
-            if (size == SIZE_W) {
-                int16_t v = (int16_t)(addr & 0xFFFFu);
-                r->a[an] = (uint32_t)v;
-            } else {
-                r->a[an] = wrap24(r, addr);
-            }
-            r->pc = npc;
-            return 0;
-        }
-        return M68K_EVENT_FAULT;
     }
 
     /* ------------------------------------------------------------------ */
@@ -702,6 +689,33 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             }
             volatile uint32_t _cmp = d - s;
             (void)_cmp;
+            r->pc = npc;
+            return 0;
+        }
+        /* CMPA.L <ea>,An: 1011 1101 ss rrr aaa */
+        if ((w & 0xFFC0) == 0xBD00) {
+            uint32_t src_mode = (w >> 6) & 3u;
+            uint32_t src_reg = (w >> 3) & 7u;
+            uint32_t dst_an = w & 7u;
+            uint32_t src_ea = (src_mode << 3) | src_reg;
+            uint32_t val;
+            if (ea_read_src(r, src_ea, SIZE_L, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            r->a[dst_an] -= val;
+            r->pc = npc;
+            return 0;
+        }
+        /* CMPA.W <ea>,An: 1011 1100 ss rrr aaa */
+        if ((w & 0xFFC0) == 0xBC00) {
+            uint32_t src_mode = (w >> 6) & 3u;
+            uint32_t src_reg = (w >> 3) & 7u;
+            uint32_t dst_an = w & 7u;
+            uint32_t src_ea = (src_mode << 3) | src_reg;
+            uint32_t val;
+            if (ea_read_src(r, src_ea, SIZE_W, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            int32_t sv = (int32_t)(int16_t)val;
+            r->a[dst_an] = wrap24(r, r->a[dst_an] - sv);
             r->pc = npc;
             return 0;
         }
@@ -886,47 +900,6 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         r->pc = npc;
         return 0;
     }
-    /* MOVEM.L <list>,-(An): 0100 1000 1111 0AAA (0x48F0-0x48FF)
-       Save registers to memory, predecrement An. */
-    if ((w & 0xFFF0) == 0x48F0) {
-        uint32_t an = w & 7u;
-        uint32_t mask;
-        if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
-        uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-        sp -= 4;   /* pre-decrement */
-        /* Write registers D0-D7, then A0-A7 for each set bit in mask. */
-        for (int i = 0; i < 16; i++) {
-            if (!(mask & (1u << i))) continue;
-            sp -= 4;
-            if (!mem_mapped(sp, 4)) break;
-            uint32_t val = (i < 8) ? r->d[i] : r->a[i - 8];
-            st32(sp, val);
-        }
-        if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-        r->a[an] = sp;
-        r->pc = npc;
-        return 0;
-    }
-    /* MOVEM.L (An)+,<list>: 0100 1000 1100 0AAA (0x48C0-0x48CF)
-       Restore registers from memory, postincrement An. */
-    if ((w & 0xFFF0) == 0x48C0) {
-        uint32_t an = w & 7u;
-        uint32_t mask;
-        if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
-        uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-        /* Read registers D0-D7, then A0-A7 for each set bit in mask. */
-        for (int i = 0; i < 16; i++) {
-            if (!(mask & (1u << i))) continue;
-            if (!mem_mapped(sp, 4)) break;
-            uint32_t val = ld32(sp);
-            sp += 4;
-            if (i < 8) r->d[i] = val; else r->a[i - 8] = val;
-        }
-        if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-        r->a[an] = sp;
-        r->pc = npc;
-        return 0;
-    }
     case 0xF: {  /* EOR.<size> <ea>,Dn / #imm: 1111 size src dst */
         if ((w & 0xF100) == 0xF000) {
             uint32_t src_mode = (w >> 6) & 3u;
@@ -959,13 +932,53 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
     /* Miscellaneous (opcode 0100). */
     case 0x4: {
         if (w == 0x4E71) { r->pc = npc; return 0; }            /* NOP */
+        /* MOVEM <list>,-(An): 01001d001s100rrr (0x48E0-0x48EF)
+           Save registers to memory, predecrement An (reverse order). */
+        if ((w & 0xFFE0) == 0x48E0) {
+            uint32_t an = w & 7u;
+            uint32_t sz = (((w >> 6) & 3u) == 2u) ? 2u : 4u;
+            uint32_t mask;
+            if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
+            uint32_t sp = get_sp(r);
+            for (int i = 15; i >= 0; i--) {
+                if (!(mask & (1u << i))) continue;
+                sp -= sz;
+                if (!mem_mapped(sp, sz)) return M68K_EVENT_FAULT;
+                uint32_t val = (i < 8) ? r->d[i] : r->a[i - 8];
+                if (sz == 2) st16(sp, (uint16_t)val); else st32(sp, val);
+            }
+            set_sp(r, sp);
+            r->a[an] = sp;
+            r->pc = npc;
+            return 0;
+        }
+        /* MOVEM (An)+,<list>: 010011001s011rrr (0x4CC0-0x4CCF)
+           Restore registers from memory, postincrement An. */
+        if ((w & 0xFFE0) == 0x4CC0) {
+            uint32_t an = w & 7u;
+            uint32_t sz = (((w >> 6) & 3u) == 2u) ? 2u : 4u;
+            uint32_t mask;
+            if (read_next16(r, &npc, (int16_t *)&mask) != 0) return M68K_EVENT_FAULT;
+            uint32_t sp = get_sp(r);
+            for (int i = 0; i < 16; i++) {
+                if (!(mask & (1u << i))) continue;
+                if (!mem_mapped(sp, sz)) return M68K_EVENT_FAULT;
+                uint32_t val = (sz == 2) ? (uint32_t)ld16(sp) : ld32(sp);
+                sp += sz;
+                if (i < 8) r->d[i] = val; else r->a[i - 8] = val;
+            }
+            set_sp(r, sp);
+            r->a[an] = sp;
+            r->pc = npc;
+            return 0;
+        }
         if (w == 0x4E75) {                                     /* RTS */
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            uint32_t sp = get_sp(r);
             uint32_t ret;
             if (mem_read(sp, 4, &ret) != 0) return M68K_EVENT_FAULT;
             r->pc = ret;
             sp += 4;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            set_sp(r, sp);
             return 0;
         }
         if (w == 0x4E72) return M68K_EVENT_HALT;               /* STOP */
@@ -974,6 +987,15 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         /* CLR.<size> Dn: 0100 0010 size 000 reg */
         if ((w & 0xFF00) == 0x4200 && EA_MODE(w) == EA_DN) {
             r->d[EA_REG(w)] = 0;
+            r->pc = npc;
+            return 0;
+        }
+        /* CLR.<size> <ea>: 0100 0010 size mode reg (memory destination). */
+        if ((w & 0xFF00) == 0x4200) {
+            uint32_t sz = size_bytes(size);
+            uint32_t dst_ea = (EA_MODE(w) << 3) | EA_REG(w);
+            if (ea_write_dst(r, dst_ea, sz, &npc, 0) != 0)
+                return M68K_EVENT_FAULT;
             r->pc = npc;
             return 0;
         }
@@ -989,6 +1011,22 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             r->pc = npc;
             return 0;
         }
+        /* NEG.<size> <ea>: 0100 0100 size mode reg (memory destination). */
+        if ((w & 0xFF00) == 0x4400) {
+            uint32_t sz = size_bytes(size);
+            uint32_t dst_ea = (EA_MODE(w) << 3) | EA_REG(w);
+            uint32_t val;
+            if (ea_read_src(r, dst_ea, sz, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            uint32_t neg;
+            if (sz == 1) neg = (uint8_t)(-(int8_t)val);
+            else if (sz == 2) neg = (uint16_t)(-(int16_t)val);
+            else neg = -val;
+            if (ea_write_dst(r, dst_ea, sz, &npc, neg) != 0)
+                return M68K_EVENT_FAULT;
+            r->pc = npc;
+            return 0;
+        }
 
         /* NOT.<size> Dn: 0100 0110 size 000 reg */
         if ((w & 0xFF00) == 0x4600 && EA_MODE(w) == EA_DN) {
@@ -1001,10 +1039,26 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             r->pc = npc;
             return 0;
         }
+        /* NOT.<size> <ea>: 0100 0110 size mode reg (memory destination). */
+        if ((w & 0xFF00) == 0x4600) {
+            uint32_t sz = size_bytes(size);
+            uint32_t dst_ea = (EA_MODE(w) << 3) | EA_REG(w);
+            uint32_t val;
+            if (ea_read_src(r, dst_ea, sz, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            uint32_t notv;
+            if (sz == 1) notv = (uint8_t)~val;
+            else if (sz == 2) notv = (uint16_t)~val;
+            else notv = ~val;
+            if (ea_write_dst(r, dst_ea, sz, &npc, notv) != 0)
+                return M68K_EVENT_FAULT;
+            r->pc = npc;
+            return 0;
+        }
 
-        /* LEA <ea>, An: 0100 1111 mode reg */
+        /* LEA <ea>, An: 0100 0 An(3) 111 mode reg */
         if ((w & 0xFF00) == 0x4100) {
-            uint32_t an = w & 7u;
+            uint32_t an = (w >> 9) & 7u;
             uint32_t addr;
             if (ea_addr(r, w, size, &npc, &addr) != 0)
                 return M68K_EVENT_FAULT;
@@ -1013,16 +1067,16 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
-        /* PEA <ea>: 0100 1000 00 mode reg */
-        if ((w & 0xFF00) == 0x4800) {
+        /* PEA <ea>: 0100 1000 00 mode reg (0x4800-0x483F) */
+        if ((w & 0xFFC0) == 0x4800) {
             uint32_t addr;
             uint32_t sp;
             if (ea_addr(r, w, size, &npc, &addr) != 0)
                 return M68K_EVENT_FAULT;
-            sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            sp = get_sp(r);
             sp -= 4;
             if (mem_write(sp, 4, addr) != 0) return M68K_EVENT_FAULT;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            set_sp(r, sp);
             r->pc = npc;
             return 0;
         }
@@ -1030,14 +1084,14 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         /* LINK An, #imm: 0100 1110 0100 1AAA an (0x4E48 | an) */
         if ((w & 0xFFF8) == 0x4E48) {
             uint32_t an = w & 7u;
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            uint32_t sp = get_sp(r);
             sp -= 4;
             if (mem_write(sp, 4, r->a[an]) != 0) return M68K_EVENT_FAULT;
             r->a[an] = sp;
             int16_t disp;
             if (read_next16(r, &npc, &disp) != 0) return M68K_EVENT_FAULT;
             r->a[an] = wrap24(r, r->a[an] + (uint32_t)disp);
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            set_sp(r, sp);
             r->pc = npc;
             return 0;
         }
@@ -1049,14 +1103,14 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t ret;
             if (mem_read(sp, 4, &ret) != 0) return M68K_EVENT_FAULT;
             sp += 4;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            set_sp(r, sp);
             r->a[an] = sp;
             r->pc = ret;
             return 0;
         }
 
-        /* SWAP Dn: 0100 1000 0100 1000 reg (0x4848 | reg) */
-        if ((w & 0xFFF8) == 0x4848) {
+        /* SWAP Dn: 0100 1000 0100 0rrr (0x4840 | reg) */
+        if ((w & 0xFFF8) == 0x4840) {
             uint32_t reg = w & 7u;
             uint32_t v = r->d[reg];
             r->d[reg] = ((v >> 16) & 0xFFFFu) | ((v & 0xFFFFu) << 16);
@@ -1083,49 +1137,20 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
-        /* JMP.L <abs>: 0100 1110 1111 1001 (0x4EF9) */
-        if (w == 0x4EF9) {
-            uint32_t addr;
-            if (read_next32(r, &npc, &addr) != 0) return M68K_EVENT_FAULT;
-            r->pc = wrap24(r, addr);
-            return 0;
-        }
-
-        /* JSR.L <abs>: 0100 1110 1011 1111 (0x4EBF) */
-        if (w == 0x4EBF) {
-            uint32_t addr;
-            if (read_next32(r, &npc, &addr) != 0) return M68K_EVENT_FAULT;
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-            sp -= 4;
-            if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-            r->pc = wrap24(r, addr);
-            return 0;
-        }
-
-        /* JSR (d,An): 0100 1110 1011 1rrr (0x4EB8-0x4EBB).
-           Reads a 16-bit signed displacement, calls A[disp]. */
-        if ((w & 0xFFF8) == 0x4EB8) {
-            uint32_t an = w & 7u;
-            int16_t disp;
-            if (read_next16(r, &npc, &disp) != 0) return M68K_EVENT_FAULT;
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-            sp -= 4;
-            if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-            r->pc = wrap24(r, r->a[an] + (uint32_t)disp);
-            return 0;
-        }
-
-        /* JSR <abs>.W: 0100 1110 1011 1110 (0x4EBE). */
-        if (w == 0x4EBE) {
-            int16_t addr;
-            if (read_next16(r, &npc, &addr) != 0) return M68K_EVENT_FAULT;
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-            sp -= 4;
-            if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
-            r->pc = wrap24(r, (uint32_t)addr);
+        /* JSR <ea>: 0100 1110 10 mode reg (0x4E80-0x4EBF)
+           JMP <ea>: 0100 1110 11 mode reg (0x4EC0-0x4EFF). */
+        if ((w & 0xFFC0) == 0x4E80 || (w & 0xFFC0) == 0x4EC0) {
+            uint32_t target;
+            uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
+            if (ea_addr(r, ea_insn, SIZE_L, &npc, &target) != 0)
+                return M68K_EVENT_FAULT;
+            if ((w & 0xFFC0) == 0x4E80) {   /* JSR: push return address */
+                uint32_t sp = get_sp(r);
+                sp -= 4;
+                if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
+                set_sp(r, sp);
+            }
+            r->pc = wrap24(r, target);
             return 0;
         }
 
@@ -1148,10 +1173,10 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         if (cc == 8) {   /* BSR (branch to subroutine) */
             uint32_t target = (uint32_t)((int32_t)npc + disp);
             if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
-            uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+            uint32_t sp = get_sp(r);
             sp -= 4;
             if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
-            if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+            set_sp(r, sp);
             r->pc = target;
             return 0;
         }
@@ -1204,13 +1229,14 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
 
     /* ------------------------------------------------------------------ */
     /* Shift/rotate immediate (opcode 1110: 1110 count mode 00 reg).
-       ASL/LSL/ROL/ROR/ROXL/ROXR by #<data> on Dn (.L size). */
+       ASL/LSL/ROL/ROR/ROXL/ROXR by #<data> on Dn (.L size) and memory (.W size). */
     case 0xE: {
         if ((w & 0xF000) == 0xE000) {
             uint32_t reg = w & 7u;
             uint32_t count = (w >> 9) & 7u;
             if (count == 0) count = 8;  /* 0 means 8 shifts */
             uint32_t shift_type = (w >> 6) & 7u;
+            uint32_t size = SIZE_BITS(w);  /* 0=B, 1=W, 2=L */
 
             if (EA_MODE(w) == EA_DN && EA_REG(w) == reg) {
                 uint32_t v = r->d[reg];
@@ -1244,6 +1270,49 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                     }
                 }
                 r->d[reg] = v;
+                r->pc = npc;
+                return 0;
+            }
+            /* Shift/rotate memory: 1110 0000 size mode reg, size=W only.
+               ASL.W <ea> / ROL.W <ea> etc. - rotate/shift memory by 1. */
+            if (size == SIZE_W && shift_type <= 6u) {
+                uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
+                uint32_t addr;
+                if (ea_addr(r, w, SIZE_W, &npc, &addr) != 0)
+                    return M68K_EVENT_FAULT;
+                if (!mem_mapped(addr, 2)) return M68K_EVENT_FAULT;
+                uint16_t v = ld16(addr);
+                uint16_t result = v;
+                for (uint32_t i = 0; i < count; i++) {
+                    switch (shift_type) {
+                    case 0: /* ASL.W */
+                        result = (uint16_t)(result << 1);
+                        break;
+                    case 1: /* LSR.W */
+                        result = (uint16_t)(result >> 1);
+                        break;
+                    case 2: /* ROL.W */
+                        result = (uint16_t)((result << 1) | (result >> 15));
+                        break;
+                    case 3: /* ROR.W */
+                        result = (uint16_t)((result >> 1) | (result << 15));
+                        break;
+                    case 4: /* ROXL.W */
+                        result = (uint16_t)(((result << 1) | ((r->sr >> 4) & 1u)) & 0xFFFFu);
+                        r->sr = (r->sr & ~0x10u) | ((result & 0x8000u) ? 0x10u : 0u);
+                        break;
+                    case 5: /* ROXR.W */
+                        result = (uint16_t)((result >> 1) | (((r->sr >> 4) & 1u) << 15));
+                        r->sr = (r->sr & ~0x10u) | ((result & 0x0001u) ? 0x10u : 0u);
+                        break;
+                    case 6: /* ASR.W */
+                        result = (uint16_t)((result >> 1) | (result & 0x8000u));
+                        break;
+                    default:
+                        break;
+                    }
+                }
+                st16(addr, result);
                 r->pc = npc;
                 return 0;
             }
@@ -1282,11 +1351,13 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
         }
         r->pc = pc;
         uint16_t w = (uint16_t)ld16(pc);
-        static int trace_n = 0;
-        if (trace_n < 60) {
-            fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A2=0x%08x A5=0x%08x A6=0x%08x A7=0x%08x\n",
-                trace_n, pc, w, r->d[0], r->a[0], r->a[2], r->a[5], r->a[6], r->a[7]);
-            trace_n++;
+        if (getenv("CLASSIC68K_TRACE_CPU")) {
+            static int trace_n = 0;
+            if (trace_n < 60) {
+                fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A2=0x%08x A5=0x%08x A6=0x%08x A7=0x%08x\n",
+                    trace_n, pc, w, r->d[0], r->a[0], r->a[2], r->a[5], r->a[6], r->a[7]);
+                trace_n++;
+            }
         }
         uint32_t ev = exec_insn(r, pc);
         r->ninsn++;

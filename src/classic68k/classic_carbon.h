@@ -1,0 +1,82 @@
+#ifndef CLASSIC68K_CLASSIC_CARBON_H
+#define CLASSIC68K_CLASSIC_CARBON_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+/* classic_carbon.h - Carbon front end for classic68k GUI execution.
+ *
+ * Behistun-owned code. NOT copied from Darling/Moira or Classicus.
+ *
+ * Bridges classic Mac Toolbox traps to macOS Carbon APIs so that classic
+ * 68k applications can display real windows, menus, and receive real events
+ * (including Command-Q to quit).
+ *
+ * This module is initialized once before the 68k run loop starts.  All
+ * public functions are called from trap dispatch handlers in trap_dispatch.c.
+ */
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Initialize the Carbon front end.  Creates the menu bar window and
+   installs the event loop timer.  Returns 0 on success. */
+int classic_carbon_init(void);
+
+/* Shut down the Carbon front end. */
+void classic_carbon_shutdown(void);
+
+/* Pump the Carbon event loop once (non-blocking).  Called between
+   68k instruction slices so that host events (mouse, keyboard, window
+   updates) are processed.  Returns 0 on success, -1 if quit requested. */
+int classic_carbon_poll(void);
+
+/* Create a Carbon window for a classic window.  Maps the guest window
+   pointer to a Carbon WindowRef.  Returns 0 on success. */
+int classic_carbon_window_create(uint32_t guest_window_ptr,
+                                 const char *title,
+                                 int16_t top, int16_t left,
+                                 int16_t bottom, int16_t right,
+                                 int visible);
+
+/* Show/hide a Carbon window for a guest window pointer. */
+int classic_carbon_window_show(uint32_t guest_window_ptr);
+int classic_carbon_window_hide(uint32_t guest_window_ptr);
+
+/* Set the title of a Carbon window for a guest window pointer. */
+int classic_carbon_window_set_title(uint32_t guest_window_ptr,
+                                    const char *title);
+
+/* Close and dispose a Carbon window for a guest window pointer. */
+int classic_carbon_window_close(uint32_t guest_window_ptr);
+
+/* Get the front-most guest window pointer (from Carbon). */
+uint32_t classic_carbon_front_window(void);
+
+/* Draw the menu bar (redraw all Carbon menus). */
+int classic_carbon_draw_menubar(void);
+
+/* Create a Carbon menu.  Returns 0 on success. */
+int classic_carbon_menu_create(int16_t menu_id, const char *title);
+
+/* Dispose a Carbon menu. */
+int classic_carbon_menu_dispose(int16_t menu_id);
+
+/* Set the menu bar from a list of menu resource IDs. */
+int classic_carbon_set_menubar(uint32_t menu_bar_ptr);
+
+/* Check if Command-Q was requested (app should quit). */
+int classic_carbon_quit_requested(void);
+
+/* Reset the quit flag. */
+void classic_carbon_quit_reset(void);
+
+/* Handle a key event from Carbon: return 1 if Command-Q, 0 otherwise. */
+int classic_carbon_key_down(uint32_t modifiers, uint32_t key_code);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* CLASSIC68K_CLASSIC_CARBON_H */

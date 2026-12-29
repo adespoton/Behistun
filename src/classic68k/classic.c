@@ -169,14 +169,15 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 		return CLASSIC_NOT_CLASSIC;   /* no CODE 0: not a classic CODE app */
 	}
 
-	/* CODE 0's first longword (big-endian) is the jump table offset; the
-	   total length is the resource's declared length. */
+	/* CODE 0's resource data begins with a 4-byte length/offset word followed
+	   by the jump table offset (big-endian).  The real entry point is at
+	   code0_at + jump_table_offset, so read the word at res.data_offset + 4. */
 	uint32_t jump_table_at = 0;
-	if (res.data_offset + 4 <= len) {
-		jump_table_at = ((uint32_t)buf[res.data_offset] << 24) |
-		                ((uint32_t)buf[res.data_offset + 1] << 16) |
-		                ((uint32_t)buf[res.data_offset + 2] << 8) |
-		                (uint32_t)buf[res.data_offset + 3];
+	if (res.data_offset + 8 <= len) {
+		jump_table_at = ((uint32_t)buf[res.data_offset + 4] << 24) |
+		                ((uint32_t)buf[res.data_offset + 5] << 16) |
+		                ((uint32_t)buf[res.data_offset + 6] << 8) |
+		                (uint32_t)buf[res.data_offset + 7];
 	}
 
 	app->path = path;

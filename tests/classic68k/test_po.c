@@ -325,15 +325,8 @@ static int test_instructions(void) {
         st16(code_addr + 0, 0x7080u);
         /* MOVEQ #7, D1            (0x7007) - test bit 7 */
         st16(code_addr + 2, 0x7007u);
-        /* BTST D1, D0             (0x0400 | size<<6 | mode<<3 | reg) */
-        /* Encoding: 0000 0100 size 000 reg where reg=src(D1), bits 9-6=dst(D0) */
-        /* 0x0000 | (1<<6) | (0<<3) | 1 = 0x0041 ... hmm */
-        /* Actually: 0x0400 | size_bits<<6 | src_mode<<3 | src_reg */
-        /* And dst_reg is bits 9-6 */
-        /* For size=.L (10): 0x0400 | 0x80 = 0x0480 */
-        /* src_mode=0 (Dn), src_reg=1 (D1): 0x0480 | 0x00 | 1 = 0x0481 */
-        /* dst_reg=0 (D0) is bits 9-6 = 0000 */
-        st16(code_addr + 4, 0x0488u);   /* BTST D1, D0: test bit 7 */
+        /* BTST D1, D0: 0000 Dn(3) 1 00 000 000 = 0x0300 */
+        st16(code_addr + 4, 0x0300u);   /* BTST D1, D0: test bit 7 */
         /* STOP                  (0x4E72) */
         st16(code_addr + 6, 0x4E72u);
 
