@@ -101,4 +101,26 @@ clang -arch arm64 -o tests/classic68k/build/test_gui \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
-echo "built tests/classic68k/build/test_po, test_classic3, and test_gui"
+# Real-software runner: launch a classic 68k CODE/CFM app.
+clang $CFLAGS -c tests/classic68k/test_real.c \
+    -o tests/classic68k/build/test_real.o
+clang -arch arm64 -o tests/classic68k/build/test_real \
+  tests/classic68k/build/test_real.o \
+  tests/classic68k/build/m68k.o \
+  tests/classic68k/build/classic68k_bridge.o \
+  tests/classic68k/build/classic.o \
+  tests/classic68k/build/resource_fork.o \
+  tests/classic68k/build/trap_registry.o \
+  tests/classic68k/build/trap_dispatch.o \
+  tests/classic68k/build/a5world.o \
+  tests/classic68k/build/lowmem.o \
+  tests/classic68k/build/classic_run.o \
+  tests/classic68k/build/classic_mem.o \
+  tests/classic68k/build/classic_res.o \
+  tests/classic68k/build/classic_qd.o \
+  tests/classic68k/build/classic_carbon.o \
+  tests/classic68k/build/classic_pef.o \
+  $TRANS/build/lib/libppx.a \
+  $SDK $FRAMEWORKS
+
+echo "built tests/classic68k/build/test_po, test_classic3, test_gui, and test_real"
