@@ -112,6 +112,19 @@ skip_code0:
 	l->code0_bytes = (const uint8_t *)(uintptr_t)(g_mem + app->code0_at);
 	l->code0_len = app->code0_len;
 
+	/* Copy CODE 0 into guest memory so jump table entries are valid.
+	   CODE 0 contains the jump table that all segments reference via
+	   JSR (A2,disp) calls. Without this, all jump table entries read
+	   as zero, causing A2-relative calls to jump to address 0.
+	   Synthetic tests place CODE 0 directly in guest memory and leave
+	   fork_buf NULL, so only install from the fork when it is present. */
+	if (app->fork_buf != NULL) {
+		if (classic_install_code0(&l->mem, app->fork_buf + app->code0_fork_offset, app->code0_len) != 0) {
+			fprintf(err, "LaunchCFMApp: %s: cannot install CODE 0\n", app->path);
+			return CLASSIC_ERR_FAILURE;
+		}
+	}
+
 	/* Map the low-memory block (guest address 0) if not already mapped. */
 	if (!mem_mapped(0, 0x4000)) {
 		mem_alloc(0, 0x4000, MEM_FIXED);   /* returns 0 on success at addr 0: check mem_mapped instead */
