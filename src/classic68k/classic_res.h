@@ -49,6 +49,10 @@ uint32_t classic_res_fork_data(void);
 uint32_t classic_res_fork_len(void);
 const uint8_t *classic_res_fork_buf(void);
 
+/* Read a big-endian 32-bit value from buffer at offset off.  Used by
+   resource_fork.c to read resource data lengths from map entries. */
+uint32_t classic_res_rd32(const uint8_t *buf, size_t len, uint32_t off);
+
 /* GetNamedResource (0xA9A2): load resource by type and name. */
 int classic_res_getnamedresource(m68k_regs_t *r, uint32_t type, uint32_t name_ptr);
 

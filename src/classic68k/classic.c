@@ -190,12 +190,11 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 
 	app->path = path;
 	app->code0_at = 0x00200000u;   /* guest address where CODE 0 is loaded */
-	/* The internal CODE 0 length word may overstate the actual data size
-	   (some resources pad it).  Clamp to the bytes actually present in
-	   the resource fork after the 4-byte length prefix. */
-	uint32_t code0_avail = len - res.data_offset - 4;
-	app->code0_len = (code0_len > 0 && code0_len <= code0_avail)
-	                 ? code0_len : code0_avail;   /* sentinel if unknown */
+	/* The internal CODE 0 length word may overstate the actual data size.
+	   Clamp to the resource data length from the map entry (not the fork
+	   length), so we never copy past the resource's real data. */
+	app->code0_len = (code0_len > 0 && code0_len <= res.data_length)
+	                 ? code0_len : res.data_length;   /* sentinel if unknown */
 	app->jump_table_at = (uint16_t)jump_table_size;
 	/* Count CODE segments for jump table size. */
 	app->num_segments = classic_resource_fork_count_type(buf, len, CLASSIC_RES_CODE, err);
@@ -211,10 +210,10 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 			                ((uint32_t)buf[res_i.data_offset + 2] << 8) |
 			                (uint32_t)buf[res_i.data_offset + 3];
 			app->seg_bytes[i] = buf + res_i.data_offset + 4;
-			/* Clamp segment length to bytes actually present after the
-			   4-byte length prefix, so we never copy past EOF. */
-			uint32_t seg_avail = len - res_i.data_offset - 4;
-			app->seg_len[i] = (slen > 0 && slen <= seg_avail) ? slen : seg_avail;
+			/* Clamp segment length to the resource data length from the
+			   map entry, so we never copy past the resource's real data. */
+			app->seg_len[i] = (slen > 0 && slen <= res_i.data_length)
+			                  ? slen : res_i.data_length;
 		}
 	}
 	app->a5_world_size = 0;   /* default: no SIZE resource yet */

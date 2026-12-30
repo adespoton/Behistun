@@ -7,6 +7,7 @@
  * from disk (or synthesizes it).
  */
 #include "resource_fork.h"
+#include "classic_res.h"   /* classic_res_rd32 */
 
 #include <stdio.h>
 #include <string.h>
@@ -66,7 +67,15 @@ static int walk_map(const uint8_t *buf, size_t len, size_t map_off,
 				/* Absolute offset = data area start (fork start + data_off)
 				   plus the resource's data offset within the data area. */
 				out->data_offset = data_off + res_data_off;
-				out->data_length = 0xFFFFFFFFu;   /* sentinel: unknown */
+				/* The resource data in the fork begins with a 4-byte
+				   big-endian length word, followed by the actual data.
+				   data_len is the length of the actual data (not counting
+				   the 4-byte length prefix). */
+				if (out->data_offset + 4 <= len) {
+					out->data_length = classic_res_rd32(buf, len, out->data_offset);
+				} else {
+					out->data_length = 0xFFFFFFFFu;   /* sentinel: unknown */
+				}
 				return 0;
 			}
 			refs += 12;
