@@ -565,7 +565,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             case 2u: res = dst & imm; break;    /* ANDI */
             case 4u: res = dst - imm; break;    /* SUBI */
             case 6u: res = dst ^ imm; break;    /* EORI */
-            case 0xCu: break;                   /* CMPI: compare only */
+            case 0xCu: res = dst - imm; break;   /* CMPI: compare result for CCR only */
             }
             res &= mask;
             if (group == 0xCu) {
@@ -1147,8 +1147,8 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             set_areg(r, an, sp);
             int16_t disp;
             if (read_next16(r, &npc, &disp) != 0) return M68K_EVENT_FAULT;
-            r->a[an] = wrap24(r, r->a[an] + (uint32_t)disp);
-            set_sp(r, sp);
+            set_areg(r, an, wrap24(r, sp));
+            set_sp(r, wrap24(r, sp + (uint32_t)disp));
             r->pc = npc;
             return 0;
         }

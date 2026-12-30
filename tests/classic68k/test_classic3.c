@@ -871,6 +871,54 @@ static int test_quickdraw_window_event(void) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Test 8: 68k opcode decode regressions (immediate sizing, LINK, UNLK) */
+
+static int test_cpu_opcodes(void) {
+	uint32_t base = 0x00400000u;
+	if (!mem_mapped(base, 0x1000u) &&
+	    mem_alloc(base, 0x1000u, MEM_FIXED) != base) {
+		fprintf(stderr, "FAIL: cannot map CPU test page\n");
+		g_failures++;
+		return g_failures;
+	}
+	m68k_regs_t *r = m68k_create(M68K_MODEL_68000, 0, M68K_ADDR_24);
+	if (!r) { g_failures++; return g_failures; }
+
+	/* CMPI.W #2,D7: 4 bytes, sets Z when D7 == 2. */
+	st16(base + 0, 0x0C47u); st16(base + 2, 0x0002u);
+	r->pc = base; r->d[7] = 2;
+	r->ninsn = 0;
+	m68k_run(r, 1);
+	CHECK(r->pc == base + 4, "CMPI.W advances 4 bytes");
+	CHECK((r->sr & 0x04u) != 0, "CMPI.W sets Z on equal");
+
+	/* ORI.B #$FF,D0: 4 bytes (word-aligned immediate). */
+	st16(base + 0, 0x0000u); st8(base + 2, 0xFFu);
+	r->pc = base; r->d[0] = 0;
+	r->ninsn = 0;
+	m68k_run(r, 1);
+	CHECK(r->pc == base + 4, "ORI.B advances 4 bytes (aligned)");
+	CHECK((r->d[0] & 0xFFu) == 0xFFu, "ORI.B result");
+
+	/* LINK A6,#-8 followed by UNLK A6. */
+	st16(base + 0, 0x4E56u); st16(base + 2, (uint16_t)-8);
+	st16(base + 4, 0x4E5Eu);
+	r->pc = base; r->a[6] = base + 0x800u; r->a[7] = base + 0x800u;
+	r->ssp = r->usp = r->a[7];
+	r->ninsn = 0;
+	m68k_run(r, 1);
+	CHECK(r->pc == base + 4 && r->a[7] == base + 0x7F4u &&
+	      r->a[6] == base + 0x7FCu, "LINK A6,#-8");
+	r->ninsn = 0;
+	m68k_run(r, 1);
+	CHECK(r->pc == base + 6 && r->a[7] == base + 0x800u &&
+	      r->a[6] == base + 0x800u, "UNLK A6 restores SP/A6 and advances PC");
+
+	m68k_destroy(r);
+	return g_failures;
+}
+
+/* ------------------------------------------------------------------ */
 
 int main(void) {
 	int before = g_failures;
@@ -882,6 +930,7 @@ int main(void) {
 	if (test_trap_dispatcher() != g_failures) {}
 	if (test_quickdraw_window_event() != g_failures) {}
 	if (test_tracing() != g_failures) {}
+	if (test_cpu_opcodes() != g_failures) {}
 
 	printf("\n=== %d failure(s) ===\n", g_failures);
 	return g_failures == 0 ? 0 : 1;
