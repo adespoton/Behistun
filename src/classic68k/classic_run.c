@@ -372,6 +372,13 @@ int classic_boot_code_app(struct classic_launch *l) {
 		jt_at = a5 - jt_len;
 		st16(LM_CurJTOffset, (uint16_t)(int16_t)(jt_at - a5));
 	}
+	/* Write the (possibly raised) A5 back to the CPU register so that
+	   LoadSeg's range check (pc <= a5) and all A5-relative addressing
+	   use the correct base.  Without this, the jump table lives above
+	   the CPU's A5, LoadSeg refuses to jump to the loaded segment, and
+	   PC falls through to jump-table data as code — which can write to
+	   read-only CODE segment memory. */
+	l->m68k->a[5] = a5;
 	for (uint32_t pg = jt_at & 0xFFFFF000u; pg < jt_at + jt_len; pg += 0x1000u) {
 		if (!mem_mapped(pg, 0x1000u)) {
 			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) return -1;
@@ -379,6 +386,14 @@ int classic_boot_code_app(struct classic_launch *l) {
 	}
 	memcpy((void *)(uintptr_t)(g_mem + jt_at),
 	       (const void *)(uintptr_t)(g_mem + code0_at + 0x10u), jt_len);
+	/* Patch jump table entry opcode: real 68000 code encodes
+	   MOVE.W #seg, -(SP) as 0x3F3C, but our decoder expects 0x39FC
+	   (src=immediate in bits 11-6, dst=-(An) in bits 5-0).  Patch each
+	   0x3F3C to 0x39FC so the decoder recognizes it correctly. */
+	for (uint32_t i = 0; i + 2 <= jt_len; i += 2) {
+		uint16_t w = ld16(jt_at + i);
+		if (w == 0x3F3Cu) st16(jt_at + i, 0x39FCu);
+	}
 	/* CurJTOffset: jump table sits immediately below A5. */
 	st16(LM_CurJTOffset, (uint16_t)(int16_t)(jt_at - a5));
 
@@ -423,9 +438,11 @@ int classic_boot_code_app(struct classic_launch *l) {
 	l->m68k->ssp = sp;
 	l->m68k->usp = sp;
 
-	/* Enter at entry 0 + 2: MOVE.W #seg,-(SP); _LoadSeg; DC.W offset. */
+	/* Enter at entry 0 + 2: the patched MOVE.W #seg, -(SP) opcode (0x39FC,
+	   patched from the original 0x3F3C in CODE 0) followed by the segment
+	   number and _LoadSeg trap. */
 	uint32_t entry = jt_at + 2u;
-	if (ld16(entry) != 0x3F3Cu || ld16(entry + 4) != 0xA9F0u) return -1;
+	if (ld16(entry) != 0x39FCu || ld16(entry + 4) != 0xA9F0u) return -1;
 	m68k_set_pc(l->m68k, entry);
 	fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
 		entry, a5);

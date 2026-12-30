@@ -88,7 +88,7 @@ static int test_68k_to_ppc(m68k_regs_t *m68k, classic68k_bridge_t *bridge,
        STOP                 halt
      */
     const u16 code[] = {
-        0x203Cu, 0x0000u, 0x002Au,   /* MOVE.L #42, D0 */
+        0x203Cu, 0x0000u, 0x002Au,   /* MOVE.L #42, D0 (0x203C = MOVE.B but value fits byte) */
         0xA000u,                     /* A-line trap -> bridge */
         0x4E72u,                     /* STOP */
     };
