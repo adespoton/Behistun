@@ -419,9 +419,10 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		classic_lowmem_clock_sync();
 		classic_qd_init();
 		/* Set thePort to NIL (no port open yet). */
-		st32(0x0120, 0);   /* JGrafPort = 0 */
+		st32(LM_JGrafPort, 0);
+		st32(LM_ThePort, 0);
 		/* Set TheZone placeholder. */
-		st32(0x0824, 0);
+		st32(LM_TheZone, 0);
 		r->d[0] = 0;
 		return 0;
 	case 0xA8FE:   /* InitFonts: initialize font system. */
@@ -432,11 +433,12 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		return 0;
 	case 0xA006:   /* SetPort: A0 = port pointer. */
-		st32(0x0120, r->a[0]);   /* JGrafPort = port */
+		st32(LM_JGrafPort, r->a[0]);
+		st32(LM_ThePort, r->a[0]);
 		r->d[0] = 0;
 		return 0;
 	case 0xA007:   /* GetPort: A0 = port pointer. */
-		r->a[0] = ld32(0x0120);   /* JGrafPort */
+		r->a[0] = ld32(LM_ThePort);
 		r->d[0] = 0;
 		return 0;
 	case 0xA009:   /* PortSize: D0 = width, D1 = height. */

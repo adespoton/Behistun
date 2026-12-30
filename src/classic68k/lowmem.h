@@ -30,8 +30,12 @@ enum {
 	LM_SysZone = 0x082Cu,
 	/* ApplLimit: the heap cannot grow beyond this address. */
 	LM_ApplLimit = 0x081Au,
-	/* CurrentA5: the application's A5 value. */
-	LM_CurrentA5 = 0x0910u,
+	/* CurrentA5: the application's A5 value (Inside Macintosh: Memory 1-77). */
+	LM_CurrentA5 = 0x0904u,
+	/* CurJTOffset: byte offset from A5 to the jump table (IM: II-62). */
+	LM_CurJTOffset = 0x0934u,
+	/* thePort: pointer to the current GrafPort. */
+	LM_ThePort = 0x09DAu,
 	/* MemErr: result code of the last Memory Manager call. */
 	LM_MemErr = 0x00A0u,
 	/* ResErr: result code of the last Resource Manager call. */

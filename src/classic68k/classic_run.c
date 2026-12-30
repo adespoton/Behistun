@@ -331,8 +331,8 @@ int classic_boot_code_app(struct classic_launch *l) {
 	}
 	memcpy((void *)(uintptr_t)(g_mem + jt_at),
 	       (const void *)(uintptr_t)(g_mem + code0_at + 0x10u), jt_len);
-	/* CurJTOffset ($0934): Behistun's jump table sits below A5. */
-	st16(0x0934u, (uint16_t)(int16_t)(jt_at - a5));
+	/* CurJTOffset: Behistun's jump table sits below A5. */
+	st16(LM_CurJTOffset, (uint16_t)(int16_t)(jt_at - a5));
 
 	/* $0908: start of the application's zero-init globals. */
 	if (mem_mapped(0x0908u, 4)) st32(0x0908u, a5 - 633u);
