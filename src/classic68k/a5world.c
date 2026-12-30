@@ -52,13 +52,14 @@ int classic_prepare_memory(uint32_t code0_at, uint32_t jump_table_at,
 		jump_table_len = jump_table_at;
 	}
 
-	/* The application heap starts right after CODE 0 (rounded up). */
-	uint32_t heap_start = code0_at + code_len;
+	/* A5 is the boundary of the A5 world: jump table and QuickDraw
+	   globals below it, application globals above it. */
+	uint32_t a5 = code0_at + code_len;
 
-	/* A5 = start of globals = heap start.  Negative offsets from A5
-	   would index the jump table (embedded in CODE 0); positive offsets
-	   index application globals allocated from the heap. */
-	uint32_t a5 = heap_start;
+	/* Reserve 48 KiB above A5 for application globals (including QuickDraw
+	   globals) so Memory Manager bump allocations never overwrite them. */
+	uint32_t globals_reserve = 0xC000u;
+	uint32_t heap_start = (a5 + globals_reserve + 0xFFFu) & ~0xFFFu;
 
 	/* ApplLimit: the heap cannot grow beyond this. */
 	uint32_t heap_limit = heap_start + heap_size + CLASSIC_ZONE_HEADROOM;

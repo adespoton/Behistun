@@ -305,24 +305,21 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA9F0:   /* LoadSeg: CODE 0 jump table entry or direct segment load. */
 	{
 		if (!l) { r->d[0] = 0; return 0; }
-		/* In a CODE 0 jump table entry, execution is at the DC.W offset word
-		   immediately following _LoadSeg, with the segment ID (MOVE.W #seg,
-		   -(SP)) on the stack.  Load the segment and redirect PC to
-		   segment_base + offset (the standard Segment Loader protocol). */
-		uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
-		if (r->a[5] > 0x100u && r->pc >= r->a[5] - 0x8000u && r->pc < r->a[5] &&
-		    sp >= r->a[5] && sp < r->a[7] + 0x100u &&
-		    mem_mapped(sp, 2) && mem_mapped(r->pc, 2) &&
+		/* CODE 0 jump table entry format (8 bytes):
+		   [offset(2), $3F3C(2), seg(2), $A9F0(2)]
+		   Entered at entry+2 ($3F3C = MOVE.W #seg, Dn).  After the trap,
+		   r->pc points past the trap word (entry+8).  The segment ID is at
+		   entry+4 (= r->pc - 4) and the call offset at entry+0 (= r->pc - 8).
+		   (Inside Macintosh Volume II, II-60) */
+		uint32_t seg_pc = r->pc - 4u;
+		uint32_t off_pc = r->pc - 8u;
+		if (r->a[5] > 0x100u && r->pc >= r->a[5] - 0x8000u && r->pc <= r->a[5] &&
+		    mem_mapped(seg_pc, 2) && mem_mapped(off_pc, 2) &&
 		    ld16(r->pc - 2) == 0xA9F0u) {
-			uint16_t seg_id = ld16(sp);
-			uint16_t offset = ld16(r->pc);
+			uint16_t seg_id = ld16(seg_pc);
+			uint16_t offset = ld16(off_pc);
 			uint32_t seg_base = 0;
 			if (classic_load_seg(l, seg_id, &seg_base) == 0) {
-				/* Replace the 2-byte segment ID on the stack with the
-				   4-byte segment base (classic LoadSeg stack effect). */
-				st32(sp, seg_base);
-				if (r->sr & 0x2000) r->ssp = sp + 2; else r->usp = sp + 2;
-				r->a[7] = sp + 2;
 				r->a[0] = seg_base;
 				r->d[0] = 0;
 				/* CODE segment payload begins with a 4-byte segment
@@ -415,16 +412,96 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 	/* QuickDraw traps (CLASSIC: headless drawing, port management). */
 	switch (word) {
-	case 0xA000:   /* InitGraf: no args; sets thePort and QD globals. */
+	case 0xA000: { /* InitGraf: globalPtr on stack; initializes QD globals.
+	              * CRT pushes globalPtr (= A5 - 0x2D8) before calling.
+	              * globalPtr is the address where qd.thePort is stored. */
 		classic_lowmem_clock_sync();
 		classic_qd_init();
-		/* Set thePort to NIL (no port open yet). */
-		st32(LM_JGrafPort, 0);
-		st32(LM_ThePort, 0);
+
+		/* Read globalPtr from stack and pop it. */
+		uint32_t sp = (r->sr & 0x2000) ? r->ssp : r->usp;
+		if (!mem_mapped(sp, 4)) { r->d[0] = -1; return 0; }
+		uint32_t global_ptr = ld32(sp);
+		sp += 4;
+		if (r->sr & 0x2000) r->ssp = sp; else r->usp = sp;
+		r->a[7] = sp;
+
+		/* Store globalPtr at A5 so CRT/app can find QD globals base. */
+		st32(l->m68k->a[5], global_ptr);
+
+		/* Ensure QD globals page is mapped. */
+		if (!mem_mapped(global_ptr, 4)) {
+			if (mem_alloc(global_ptr, 0x1000u, MEM_FIXED) != global_ptr) {
+				r->d[0] = -1; return 0;
+			}
+		}
+
+		/* randSeed at globalPtr - 126 */
+		st32(global_ptr - 126, 1);
+
+		/* screenBits at globalPtr - 122 (baseAddr, rowBytes, bounds). */
+		st32(global_ptr - 122, 0x07F80000u);   /* baseAddr */
+		st16(global_ptr - 118, 816);            /* rowBytes */
+		st16(global_ptr - 116, 0);              /* bounds.top */
+		st16(global_ptr - 114, 0);              /* bounds.left */
+		st16(global_ptr - 112, 800);            /* bounds.bottom */
+		st16(global_ptr - 110, 600);            /* bounds.right */
+
+		/* Allocate default GrafPort record (108 bytes). */
+		uint32_t port_ptr = classic_mem_heap_alloc_direct(108);
+		if (!port_ptr) { r->d[0] = -1; return 0; }
+
+		/* Initialize the port record. */
+		st32(port_ptr, 0);                   /* device */
+		/* portBits = screenBits (14 bytes at offset 2). */
+		for (int i = 0; i < 14; i++)
+			st8(port_ptr + 2 + i, ld8(global_ptr - 122 + i));
+		/* portRect = screenBits bounds (8 bytes at offset 16). */
+		for (int i = 0; i < 8; i++)
+			st8(port_ptr + 16 + i, ld8(global_ptr - 116 + i));
+		/* visRgn handle at offset 24: simple rectangular region. */
+		uint32_t vis_rgn = classic_mem_heap_alloc_direct(10);
+		st32(vis_rgn, 10);                     /* region size */
+		st16(vis_rgn + 2, 0); st16(vis_rgn + 4, 0);
+		st16(vis_rgn + 6, 800); st16(vis_rgn + 8, 600);
+		st32(port_ptr + 24, vis_rgn);
+		/* clipRgn handle at offset 28: infinite rectangle. */
+		uint32_t clip_rgn = classic_mem_heap_alloc_direct(10);
+		st32(clip_rgn, 10);
+		st16(clip_rgn + 2, 0x8001); st16(clip_rgn + 4, 0x8001);
+		st16(clip_rgn + 6, 0x7FFF); st16(clip_rgn + 8, 0x7FFF);
+		st32(port_ptr + 28, clip_rgn);
+		/* bgPat white at offset 32, fillPat black at offset 40. */
+		for (int i = 0; i < 8; i++) { st8(port_ptr + 32 + i, 0x00); st8(port_ptr + 40 + i, 0xFF); }
+		/* pnLoc at 48, pnSize at 52, pnMode at 56, pnPat at 58, pnVis at 66. */
+		st32(port_ptr + 48, 0);               /* pnLoc */
+		st16(port_ptr + 52, 1); st16(port_ptr + 54, 1); /* pnSize = (1,1) */
+		st16(port_ptr + 56, 8);               /* pnMode = patCopy */
+		for (int i = 0; i < 8; i++) st8(port_ptr + 58 + i, 0xFF); /* pnPat = black */
+		st16(port_ptr + 66, 0);               /* pnVis = 0 */
+		st16(port_ptr + 68, 0);               /* txFont = system */
+		st16(port_ptr + 70, 0);               /* txFace = plain */
+		st16(port_ptr + 72, 1);               /* txMode = srcOr */
+		st16(port_ptr + 74, 0);               /* txSize = 0 (system) */
+		st32(port_ptr + 76, 0);               /* spExtra */
+		st32(port_ptr + 80, 0x00000000u);     /* fgColor = black */
+		st32(port_ptr + 84, 0x00FFFFFFu);     /* bkColor = white */
+
+		/* Store thePort pointer at globalPtr. */
+		st32(global_ptr, port_ptr);
+		st32(LM_JGrafPort, port_ptr);
+		st32(LM_ThePort, port_ptr);
+
 		/* Set TheZone placeholder. */
 		st32(LM_TheZone, 0);
+
+		/* Initialize A5-0x10A (read by some CRT code) to A5 so it is a
+		   valid guest pointer. */
+		st32(l->m68k->a[5] - 0x10Au, l->m68k->a[5]);
+
 		r->d[0] = 0;
 		return 0;
+	}
 	case 0xA8FE:   /* InitFonts: initialize font system. */
 		/* No-op: system font (Chicago, ID 0) is always available. */
 		r->d[0] = 0;

@@ -232,6 +232,10 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
         set_areg(r, reg, wrap24(r, r->a[reg] - sz));
+        if (sz == 4) {
+            if (mem_write(a, 2, (uint16_t)val) != 0) return -1;
+            return mem_write(a + 2, 2, (uint16_t)(val >> 16));
+        }
         return mem_write(a, sz, val);
     case EA_AID: {
         int16_t disp;
@@ -441,8 +445,8 @@ static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc
     uint32_t val;
     uint32_t sz = size_bytes(size);
 
-    if (dst_mode == EA_AN) {
-        /* MOVE to address register sign-extends word operands. */
+    if (dst_mode == EA_AN && !(w & 0x0800u)) {
+        /* MOVEA.L: bit 11 = 0, write to address register. */
         if (ea_read_src(r, src_ea, size, &npc, &val) != 0)
             return M68K_EVENT_FAULT;
         if (size == SIZE_W) {
