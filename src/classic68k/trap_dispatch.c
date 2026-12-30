@@ -1994,9 +1994,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		classic_LMSetMemErr(0);
 		r->d[0] = 0;
 		return 0;
-	case 0xA032:   /* Misc Memory Manager trap. */
 	case 0xA04C:   /* CompactMem: compact heap (no-op for bump allocator). */
 		classic_LMSetMemErr(0);
+		r->d[0] = 0;
+		return 0;
+	case 0xA032:   /* FlushEvents: clear event queue (headless stub). */
 		r->d[0] = 0;
 		return 0;
 	case 0xA063:   /* MaxApplZone: expand app zone (no-op for bump allocator). */
@@ -2080,10 +2082,16 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	}
 	case 0xA98D: case 0xA9AD: case 0xA9C9:
 	case 0xA9F2: case 0xA9FA: case 0xA9FF:
-	case 0xA979: case 0xA97B: case 0xA992: case 0xA9CC:
+	case 0xA979: case 0xA992:
 	case 0xA89B: case 0xA89E:
 		r->d[0] = 0;
 		r->a[0] = 0;
+		return 0;
+	case 0xA97B:   /* InitDialogs: initialize Dialog Manager (headless stub). */
+		r->d[0] = 0;
+		return 0;
+	case 0xA9CC:   /* TEInit: initialize TextEdit (headless stub). */
+		r->d[0] = 0;
 		return 0;
 	case 0xA8A7:   /* SetRect: set Rect in memory. A0=rect ptr, D0=left, D1=top, D2=right, D3=bottom. */
 		if (r->a[0] && mem_mapped(r->a[0], 8)) {

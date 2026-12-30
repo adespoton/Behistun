@@ -440,12 +440,12 @@
 # Uncategorized OS/Toolbox stubs
 0xA01C	FreeMem	CLASSIC	return free space in heap (classic_mem bump allocator)
 0xA02D	SetApplLimit	CLASSIC	set application heap limit (low memory global)
-0xA032	UncategorizedOS	CLASSIC	uncategorized OS trap (headless stub)
+0xA032	FlushEvents	CLASSIC	Event Manager: flush event queue (headless stub - returns noErr)
 0xA04C	CompactMem	CLASSIC	compact heap (no-op for bump allocator)
 0xA979	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
-0xA97B	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
+0xA97B	InitDialogs	CLASSIC	Dialog Manager: initialize (headless stub - returns noErr)
 0xA992	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
-0xA9CC	UncategorizedToolbox	CLASSIC	uncategorized Toolbox trap (headless stub)
+0xA9CC	TEInit	CLASSIC	TextEdit: initialize (headless stub - returns noErr)
 
 # Scrap Manager (CLASSIC: headless stubs)
 0xA0FC	ZeroScrap		CLASSIC	initialize scrap (headless stub)
