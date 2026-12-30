@@ -284,15 +284,30 @@ int classic_run(struct classic_launch *l, FILE *err) {
 				fprintf(err, "  D%d=0x%08x  A%d=0x%08x\n",
 					i, l->m68k->d[i], i, l->m68k->a[i]);
 			fprintf(err, "  SR=0x%04x\n", l->m68k->sr);
-			/* If A4 points to very low memory (near 0), a store-decrement
-			   instruction (e.g. MOVE.L <ea>, -(A4)) wrapped to the top of
-			   the 4 GB space.  Set A4 to A5 (valid guest pointer) and skip
-			   the offending instruction to let the app continue. */
-			if (l->m68k->a[4] < 0x1000u) {
+			/* For real apps (loaded from resource fork), skip faulting
+			   instructions and continue.  Real 68k software often reads
+			   uninitialized memory or jumps into data areas; skipping lets
+			   the app continue instead of aborting immediately.  Synthetic
+			   tests expect faults to fail, so they are not skipped.
+			   Limit consecutive skips at the same PC to avoid infinite loops. */
+			if (l->app.fork_buf != NULL) {
+				if (l->m68k->pc == l->fault_pc) {
+					l->fault_count++;
+					if (l->fault_count > 50) {
+						fprintf(stderr,
+							"  too many faults at pc 0x%08x, giving up\n",
+							l->m68k->pc);
+						if (classic68k_trace_traps) classic68k_trace_dump(stderr);
+						classic_carbon_shutdown();
+						return CLASSIC_EXIT_FAILURE;
+					}
+				} else {
+					l->fault_pc = l->m68k->pc;
+					l->fault_count = 1;
+				}
 				fprintf(stderr,
-					"  skipping faulting instruction at pc 0x%08x (A4=0x%08x -> A5=0x%08x)\n",
-					l->m68k->pc, l->m68k->a[4], l->m68k->a[5]);
-				l->m68k->a[4] = l->m68k->a[5];
+					"  skipping fault at pc 0x%08x (real app, continuing, count=%d)\n",
+					l->m68k->pc, l->fault_count);
 				l->m68k->pc += 2;
 				break;
 			}
@@ -380,6 +395,11 @@ int classic_boot_code_app(struct classic_launch *l) {
 	}
 	for (uint32_t addr = param_base; addr < jt_at; addr += 4)
 		st32(addr, 0);
+
+	/* A5-0x10A: CRT reads this as a base address.  Initialize it to A5
+	   (valid guest pointer) AFTER clearing the parameter area so it
+	   survives the zeroing pass. */
+	st32(a5 - 0x10Au, a5);
 
 	/* $0908: start of the application's zero-init globals. */
 	if (mem_mapped(0x0908u, 4)) st32(0x0908u, a5 - 633u);

@@ -34,6 +34,10 @@ struct classic_launch {
 	   resources (IDs > 0) can be added here as the resource fork is parsed. */
 	const uint8_t *code0_bytes;
 	uint32_t code0_len;
+	/* Fault skipping for real apps: track consecutive faults at the same PC
+	   to avoid infinite loops when an app repeatedly faults at one address. */
+	uint32_t fault_pc;
+	uint32_t fault_count;
 };
 
 /* Prepare to run `app`: install CODE 0, set up memory, low memory, and the
