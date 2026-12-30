@@ -25,14 +25,29 @@ typedef uint8_t u8;
 /* ---- guest memory (mem.c) ---- */
 extern u8 *g_mem;                                  /* base of the 4 GB reservation */
 #define GPTR(a) ((void *)(g_mem + (u32)(a)))
-static inline u32 ld32(u32 a) { u32 v; memcpy(&v, g_mem + a, 4); return __builtin_bswap32(v); }
-static inline u16 ld16(u32 a) { u16 v; memcpy(&v, g_mem + a, 2); return __builtin_bswap16(v); }
 static inline u8 ld8(u32 a) { return g_mem[a]; }
-static inline u64 ld64(u32 a) { u64 v; memcpy(&v, g_mem + a, 8); return __builtin_bswap64(v); }
-static inline void st32(u32 a, u32 v) { v = __builtin_bswap32(v); memcpy(g_mem + a, &v, 4); }
-static inline void st16(u32 a, u16 v) { v = __builtin_bswap16(v); memcpy(g_mem + a, &v, 2); }
 static inline void st8(u32 a, u8 v) { g_mem[a] = v; }
-static inline void st64(u32 a, u64 v) { v = __builtin_bswap64(v); memcpy(g_mem + a, &v, 8); }
+static inline u32 ld32(u32 a) {
+    return ((u32)ld8(a) << 24) | ((u32)ld8(a + 1) << 16) | ((u32)ld8(a + 2) << 8) | (u32)ld8(a + 3);
+}
+static inline u16 ld16(u32 a) {
+    return ((u16)ld8(a) << 8) | (u16)ld8(a + 1);
+}
+static inline u64 ld64(u32 a) {
+    return ((u64)ld8(a) << 56) | ((u64)ld8(a + 1) << 48) | ((u64)ld8(a + 2) << 40) |
+           ((u64)ld8(a + 3) << 32) | ((u64)ld8(a + 4) << 24) | ((u64)ld8(a + 5) << 16) |
+           ((u64)ld8(a + 6) << 8) | (u64)ld8(a + 7);
+}
+static inline void st32(u32 a, u32 v) {
+    st8(a, (u8)(v >> 24)); st8(a + 1, (u8)(v >> 16)); st8(a + 2, (u8)(v >> 8)); st8(a + 3, (u8)v);
+}
+static inline void st16(u32 a, u16 v) {
+    st8(a, (u8)(v >> 8)); st8(a + 1, (u8)v);
+}
+static inline void st64(u32 a, u64 v) {
+    st8(a, (u8)(v >> 56)); st8(a + 1, (u8)(v >> 48)); st8(a + 2, (u8)(v >> 40)); st8(a + 3, (u8)(v >> 32));
+    st8(a + 4, (u8)(v >> 24)); st8(a + 5, (u8)(v >> 16)); st8(a + 6, (u8)(v >> 8)); st8(a + 7, (u8)v);
+}
 /* the last occurrence of n in h: the innermost bundle of a path (".app/Contents/MacOS/"), for an app inside
    another app's bundle (Adobe Help Center.app/Contents/MacOS/AhcRemind.app/...) */
 static inline char *strrstr(const char *h, const char *n) {

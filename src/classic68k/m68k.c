@@ -232,10 +232,6 @@ static int ea_write_dst(m68k_regs_t *r, uint32_t insn,
     case EA_AIPD:
         a = wrap24(r, r->a[reg] - sz);
         set_areg(r, reg, wrap24(r, r->a[reg] - sz));
-        if (sz == 4) {
-            if (mem_write(a, 2, (uint16_t)val) != 0) return -1;
-            return mem_write(a + 2, 2, (uint16_t)(val >> 16));
-        }
         return mem_write(a, sz, val);
     case EA_AID: {
         int16_t disp;
@@ -1035,6 +1031,7 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             uint32_t sp = get_sp(r);
             uint32_t ret;
             if (mem_read(sp, 4, &ret) != 0) return M68K_EVENT_FAULT;
+
             r->pc = ret;
             sp += 4;
             set_sp(r, sp);
@@ -1198,16 +1195,18 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
-        /* JSR <ea>: 0100 1110 10 mode reg (0x4E80-0x4EBF)
-           JMP <ea>: 0100 1110 11 mode reg (0x4EC0-0x4EFF). */
-        if ((w & 0xFFC0) == 0x4E80 || (w & 0xFFC0) == 0x4EC0) {
+        /* JSR <ea>: 0100 1110 10 mode reg (0x4E80-0x4EBF, bit7=0)
+           JMP <ea>: 0100 1110 11 mode reg (0x4EC0-0x4EFF, bit7=1).
+           Bit 7 distinguishes JSR from JMP; use 0xFF80 mask to keep it. */
+        if ((w & 0xFF80) == 0x4E80 || (w & 0xFF80) == 0x4EC0) {
             uint32_t target;
             uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
             if (ea_addr(r, ea_insn, SIZE_L, &npc, &target) != 0)
                 return M68K_EVENT_FAULT;
-            if ((w & 0xFFC0) == 0x4E80) {   /* JSR: push return address */
+            if ((w & 0xFF80) == 0x4E80) {   /* JSR: push return address */
                 uint32_t sp = get_sp(r);
                 sp -= 4;
+
                 if (mem_write(sp, 4, npc) != 0) return M68K_EVENT_FAULT;
                 set_sp(r, sp);
             }
