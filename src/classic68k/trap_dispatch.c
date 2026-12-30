@@ -207,6 +207,7 @@ static uint16_t normalize_trap(uint16_t w) {
 	/* Window Manager */
 	case 0xA912: return 0xA96A;  /* InitWindows */
 	case 0xA913: return 0xA93D;  /* NewWindow */
+	case 0xA96D: return 0xA952;  /* GetNewWindow (old-style trap word) */
 	case 0xA915: return 0xA950;  /* ShowWindow */
 	case 0xA916: return 0xA93B;  /* HideWindow */
 	case 0xA919: return 0xA953;  /* GetWTitle */
@@ -1290,20 +1291,40 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	}
-	case 0xA952:   /* GetNewWindow: D0 = window ID. */
+	case 0xA952:   /* GetNewWindow: D0 = window ID, A0 = window pointer (handle). */
 	{
 		/* GetNewWindow: create a window from a WIND resource template.
 		   Read WIND resource by ID, create window record + Carbon NSWindow. */
 		uint16_t wind_id = (uint16_t)r->d[0];
 		(void)wind_id;
-		/* We don't have a WIND resource parser yet, so create a default
-		   window with standard bounds. */
+		/* Allocate memory for the window record (minimal 44-byte subset). */
+		uint32_t win_ptr = classic_mem_heap_alloc_direct(WIN_SIZE);
+		if (!win_ptr) {
+			r->d[0] = 0;
+			r->a[0] = 0;
+			return 0;
+		}
+		/* Initialize the minimal window record fields. */
+		st32(win_ptr + WIN_PTR, 0);            /* next window pointer (none) */
+		st32(win_ptr + WIN_WINDOW, win_ptr);   /* window pointer (self) */
+		st32(win_ptr + WIN_PORT, win_ptr);     /* grafPort (self) */
+		st32(win_ptr + WIN_REF_CON, 0);        /* refCon */
+		/* title string (Pascal, empty) */
+		st8(win_ptr + WIN_TITLE, 0);
+		/* visibility and hilite */
+		st16(win_ptr + WIN_VISIBLE, 1);        /* visible */
+		st16(win_ptr + WIN_HILITE, 0);         /* not highlighted */
+		/* portRect bounds (default) */
+		st16(win_ptr + WIN_RECT_TOP, 60);
+		st16(win_ptr + WIN_RECT_LEFT, 100);
+		st16(win_ptr + WIN_RECT_BOTTOM, 260);
+		st16(win_ptr + WIN_RECT_RIGHT, 460);
 		char title_buf[64];
 		snprintf(title_buf, sizeof(title_buf), "Window %u", wind_id);
-		classic_carbon_window_create(0,   /* guest window ptr (0 = no handle yet) */
+		classic_carbon_window_create(win_ptr,
 			title_buf, 60, 100, 260, 460, 1);
 		r->d[0] = 0;
-		r->a[0] = 0;   /* return NIL handle (window handle not yet tracked) */
+		r->a[0] = win_ptr;   /* return window pointer as handle */
 		return 0;
 	}
 	case 0xA953:   /* GetWTitle: A0 = window, D0 = title. */
