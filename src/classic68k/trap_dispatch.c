@@ -325,7 +325,9 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 				r->a[7] = sp + 2;
 				r->a[0] = seg_base;
 				r->d[0] = 0;
-				m68k_set_pc(r, seg_base + offset);
+				/* CODE segment payload begins with a 4-byte segment
+				   header (table offset + entry count). */
+				m68k_set_pc(r, seg_base + 4u + offset);
 				fprintf(stderr, "[TRAP] LoadSeg jump seg=%u -> $%08x\n",
 					seg_id, r->pc);
 				return 0;
@@ -1287,6 +1289,40 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
+	case 0xA9BF: { /* GetMenu: D0 = MENU resource ID, A0 = MenuHandle.
+	                  MenuInfo's first word is the menu ID, matching the
+	                  handle convention used by AppendMenu/EnableItem/etc. */
+		int16_t menu_id = (int16_t)r->d[0];
+		char title_buf[256] = {0};
+		m68k_regs_t sub = *r;
+		classic_res_getresource(&sub, 0x4D454E55u /* 'MENU' */, menu_id);
+		uint32_t res_handle = sub.a[0];
+		uint32_t res_ptr = (res_handle && mem_mapped(res_handle, 4)) ? ld32(res_handle) : 0;
+		if (res_ptr && mem_mapped(res_ptr, 16)) {
+			uint8_t tlen = ld8(res_ptr + 12);
+			if (tlen > 255) tlen = 255;
+			if (tlen > 0 && mem_mapped(res_ptr + 13, tlen)) {
+				for (uint8_t i = 0; i < tlen; i++)
+					title_buf[i] = (char)ld8(res_ptr + 13 + i);
+				title_buf[tlen] = '\0';
+			}
+		}
+		classic_carbon_menu_create(menu_id, title_buf[0] ? title_buf : "Menu");
+		uint32_t handle = 0, data = 0;
+		if (classic_mem_newhandle_direct(64, &handle, &data) == 0) {
+			st16(data, (uint16_t)menu_id);   /* MenuInfo.menuID */
+			r->a[0] = handle;
+		} else {
+			r->a[0] = 0;
+		}
+		r->d[0] = 0;
+		return 0;
+	}
+	case 0xA94D:   /* AppendResMenu: A0 = MenuHandle, D0 = resource type.
+	                  AppendResMenu's resource-name enumeration is not yet
+	                  implemented; keep the menu handle intact. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA939:   /* EnableItem: enable menu item. */
 	{
 		/* EnableItem: A0 = menu handle, D0 = item. */
@@ -1963,7 +1999,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	}
-	case 0xA94D: case 0xA98D: case 0xA9AD: case 0xA9BF: case 0xA9C9:
+	case 0xA98D: case 0xA9AD: case 0xA9C9:
 	case 0xA9F2: case 0xA9FA: case 0xA9FF:
 	case 0xA979: case 0xA97B: case 0xA992: case 0xA9CC:
 	case 0xA89B: case 0xA89E:

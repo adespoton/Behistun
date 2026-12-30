@@ -73,10 +73,14 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 	}
 
 	/* Allocate guest memory for CODE 0. */
-	if (!mem_mapped(app->code0_at, app->code0_len)) {
-		fprintf(err, "LaunchCFMApp: %s: CODE 0 at 0x%08x is not mapped\n",
-			app->path, app->code0_at);
-		return CLASSIC_ERR_FAILURE;
+	uint32_t code0_alloc = (app->code0_len + 0xFFFu) & ~0xFFFu;
+	if (code0_alloc < 0x1000u) code0_alloc = 0x1000u;
+	if (!mem_mapped(app->code0_at, code0_alloc)) {
+		if (mem_alloc(app->code0_at, code0_alloc, MEM_FIXED) != app->code0_at) {
+			fprintf(err, "LaunchCFMApp: %s: cannot map CODE 0 at 0x%08x\n",
+				app->path, app->code0_at);
+			return CLASSIC_ERR_FAILURE;
+		}
 	}
 
 	/* Prepare the memory map (A5 world, stack, heap, jump table). */
@@ -112,14 +116,10 @@ skip_code0:
 	l->code0_bytes = (const uint8_t *)(uintptr_t)(g_mem + app->code0_at);
 	l->code0_len = app->code0_len;
 
-	/* Copy CODE 0 into guest memory so jump table entries are valid.
-	   CODE 0 contains the jump table that all segments reference via
-	   JSR (A2,disp) calls. Without this, all jump table entries read
-	   as zero, causing A2-relative calls to jump to address 0.
-	   Synthetic tests place CODE 0 directly in guest memory and leave
-	   fork_buf NULL, so only install from the fork when it is present. */
-	if (app->fork_buf != NULL) {
-		if (classic_install_code0(&l->mem, app->fork_buf + app->code0_fork_offset, app->code0_len) != 0) {
+	/* Copy CODE 0 into guest memory so its jump table is valid.  Synthetic
+	   tests place CODE 0 directly in guest memory and leave fork_buf NULL. */
+	if (app->fork_buf != NULL && app->seg_bytes[0] != NULL) {
+		if (classic_install_code0(&l->mem, app->seg_bytes[0], app->seg_len[0]) != 0) {
 			fprintf(err, "LaunchCFMApp: %s: cannot install CODE 0\n", app->path);
 			return CLASSIC_ERR_FAILURE;
 		}
@@ -299,37 +299,42 @@ void classic_launch_free(struct classic_launch *l) {
 	memset(&l->dispatch, 0, sizeof(l->dispatch));
 }
 
-/* Install CODE 0's jump table below A5 and boot the app through entry 0.
-   CODE 0 layout (relative to code0_at, which points at the 4-byte resource
-   length prefix):
-     +0x00  4 bytes: resource length
-     +0x04  4 bytes: jtoff (offset from +0x04 to end of CODE 0 data)
-     +0x0c  4 bytes: jump table length in bytes (8 bytes per entry)
-     +0x16  jump table: 8-byte entries { MOVE.W #seg,-(SP); _LoadSeg; DC.W off }
-*/
+/* Install CODE 0's jump table below A5 and boot through entry 0's
+   MOVE.W #seg,-(SP); _LoadSeg; DC.W offset stub.  CODE 0 payload layout
+   (relative to code0_at, after the 4-byte resource length word):
+     +0x00  4 bytes: above_a5
+     +0x04  4 bytes: below_a5
+     +0x08  4 bytes: jump table size in bytes (8 bytes per entry)
+     +0x0C  4 bytes: jump table offset from A5
+     +0x10  jump table entries: { DC.W offset; DC.W $3F3C; DC.W seg; DC.W $A9F0 }
+   (Inside Macintosh: Memory 1992, 7-31; Volume II, II-60).
+ */
 int classic_boot_code_app(struct classic_launch *l) {
 	if (!l || !l->m68k || l->app.is_cfm) return -1;
 
 	uint32_t code0_at = l->app.code0_at;
 	uint32_t a5 = l->m68k->a[5];
-	if (!mem_mapped(code0_at + 0x16, 8)) return -1;
+	if (!mem_mapped(code0_at + 0x10, 8)) return -1;
 
-	uint32_t jt_len = ld32(code0_at + 0x0Cu);
-	if (jt_len < 8 || jt_len > 0x4000u) jt_len = 0xB0u;   /* 22 * 8 default */
-	uint32_t jt_base = (a5 - jt_len) & 0xFFFFF000u;
-	/* Ensure the page containing the jump table below A5 is mapped. */
-	if (!mem_mapped(jt_base, 0x1000u)) {
-		if (mem_alloc(jt_base, 0x1000u, MEM_FIXED) != jt_base) return -1;
-	}
-	/* Place the jump table below the application's uninitialized globals
-	   (which the CODE 1 startup zeroes from $0908 up to A5). */
+	uint32_t jt_len = ld32(code0_at + 0x08);
+	if (jt_len < 8 || jt_len > 0x4000u)
+		jt_len = (uint32_t)l->app.num_segments * 8u;
+	if (jt_len < 8) jt_len = 8u;
+
+	/* Place the jump table below the application's uninitialized globals. */
 	uint32_t globals_size = 0x280u;
 	uint32_t jt_at = (a5 - globals_size - jt_len) & ~3u;
+	for (uint32_t pg = jt_at & 0xFFFFF000u; pg < jt_at + jt_len; pg += 0x1000u) {
+		if (!mem_mapped(pg, 0x1000u)) {
+			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) return -1;
+		}
+	}
 	memcpy((void *)(uintptr_t)(g_mem + jt_at),
-	       (const void *)(uintptr_t)(g_mem + code0_at + 0x16u), jt_len);
+	       (const void *)(uintptr_t)(g_mem + code0_at + 0x10u), jt_len);
+	/* CurJTOffset ($0934): Behistun's jump table sits below A5. */
+	st16(0x0934u, (uint16_t)(int16_t)(jt_at - a5));
 
-	/* $0908: start of the application's zero-init globals (A5 - 631 for
-	   this app's ZERO resource).  The CODE 1 startup fills [ $0908, A5 ). */
+	/* $0908: start of the application's zero-init globals. */
 	if (mem_mapped(0x0908u, 4)) st32(0x0908u, a5 - 633u);
 
 	/* Place an ExitToShell + STOP stub at A5 + 0x100, and push its address as
@@ -344,19 +349,12 @@ int classic_boot_code_app(struct classic_launch *l) {
 	l->m68k->ssp = sp;
 	l->m68k->usp = sp;
 
-	/* Load CODE 1 (the application's main segment) and start at its entry
-	   point (+8, after the 4-byte jtoff and 4-byte jump-table size). */
-	uint32_t main_seg = 0;
-	if (classic_load_seg(l, 1, &main_seg) == 0) {
-		m68k_set_pc(l->m68k, main_seg + 8u);
-		fprintf(stderr, "classic68k: booted CODE 1 main at $%08x (A5=$%08x)\n",
-			main_seg + 8u, a5);
-	} else {
-		/* Fall back to jump table entry 0. */
-		m68k_set_pc(l->m68k, jt_at);
-		fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
-			jt_at, a5);
-	}
+	/* Enter at entry 0 + 2: MOVE.W #seg,-(SP); _LoadSeg; DC.W offset. */
+	uint32_t entry = jt_at + 2u;
+	if (ld16(entry) != 0x3F3Cu || ld16(entry + 4) != 0xA9F0u) return -1;
+	m68k_set_pc(l->m68k, entry);
+	fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
+		entry, a5);
 	return 0;
 }
 

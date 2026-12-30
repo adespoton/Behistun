@@ -322,14 +322,14 @@ static int ea_addr(m68k_regs_t *r, uint32_t insn,
 
 /* ------------------------------------------------------------------ */
 /* Immediate data following the opcode word. `pc` is advanced. */
-static int ea_imm(m68k_regs_t *r, uint32_t pc, uint32_t size,
+/* Read an immediate of `sz` bytes (byte count, like mem_read/ea_read_src). */
+static int ea_imm(m68k_regs_t *r, uint32_t pc, uint32_t sz,
                   uint32_t *val, uint32_t *next_pc) {
-    uint32_t sz = size_bytes(size);
     if (!mem_mapped(pc, sz)) return -1;
     if (sz == 1) *val = ld8(pc);
     else if (sz == 2) *val = (uint32_t)ld16(pc);
     else *val = ld32(pc);
-    *next_pc = pc + sz;
+    *next_pc = (pc + sz + 1u) & ~1u;   /* instruction words are aligned */
     return 0;
 }
 
@@ -1138,8 +1138,8 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
-        /* LINK An, #imm: 0100 1110 0100 1AAA an (0x4E48 | an) */
-        if ((w & 0xFFF8) == 0x4E48) {
+        /* LINK An, #imm: 0100 1110 0101 1AAA an (0x4E50 | an) */
+        if ((w & 0xFFF8) == 0x4E50) {
             uint32_t an = w & 7u;
             uint32_t sp = get_sp(r);
             sp -= 4;
@@ -1157,12 +1157,12 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         if ((w & 0xFFF8) == 0x4E58) {
             uint32_t an = w & 7u;
             uint32_t sp = r->a[an];
-            uint32_t ret;
-            if (mem_read(sp, 4, &ret) != 0) return M68K_EVENT_FAULT;
+            uint32_t saved;
+            if (mem_read(sp, 4, &saved) != 0) return M68K_EVENT_FAULT;
+            set_areg(r, an, saved);
             sp += 4;
             set_sp(r, sp);
-            set_areg(r, an, sp);
-            r->pc = ret;
+            r->pc = npc;
             return 0;
         }
 
@@ -1411,8 +1411,8 @@ uint32_t m68k_run(m68k_regs_t *r, uint32_t budget) {
         if (getenv("CLASSIC68K_TRACE_CPU")) {
             static int trace_n = 0;
             if (trace_n < 200) {
-                fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A1=0x%08x A2=0x%08x A5=0x%08x A7=0x%08x\n",
-                    trace_n, pc, w, r->d[0], r->a[0], r->a[1], r->a[2], r->a[5], r->a[7]);
+                fprintf(stderr, "TRACE[%d]: pc=0x%08x w=0x%04x D0=0x%08x A0=0x%08x A1=0x%08x A2=0x%08x A4=0x%08x A5=0x%08x A7=0x%08x\n",
+                    trace_n, pc, w, r->d[0], r->a[0], r->a[1], r->a[2], r->a[4], r->a[5], r->a[7]);
                 trace_n++;
             }
         }

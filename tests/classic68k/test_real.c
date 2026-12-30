@@ -61,29 +61,6 @@ int main(int argc, char **argv) {
         path, rc == CLASSIC_IS_CFM ? "CFM" : "CODE",
         app.code0_at, app.code0_len, app.is_cfm);
 
-    if (!app.is_cfm) {
-        /* CODE app: extract CODE 0 from the resource fork buffer and copy
-           it into guest memory at a known address. */
-        uint32_t code0_size = app.code0_len;
-        if (code0_size == 0 || code0_size == 0xFFFFFFFFu) {
-            code0_size = DEFAULT_CODE0_SIZE;
-            fprintf(stderr, "%s: CODE 0 length unknown, using default %u bytes\n",
-                path, code0_size);
-        }
-        const uint8_t *code0_data = app.fork_buf + app.code0_at;
-        uint32_t guest_addr = 0x00200000u;
-        if (mem_alloc(guest_addr, code0_size, MEM_FIXED) != guest_addr) {
-            fprintf(stderr, "%s: cannot map guest memory for CODE 0\n", path);
-            classic_free_app(&app);
-            return 1;
-        }
-        memcpy((uint8_t *)(uintptr_t)(g_mem + guest_addr), code0_data, code0_size);
-        app.code0_at = guest_addr;
-        app.code0_len = code0_size;
-        fprintf(stderr, "%s: CODE 0 copied to guest 0x%08x (len=%u)\n",
-            path, guest_addr, code0_size);
-    }
-
     struct classic_launch l;
     memset(&l, 0, sizeof(l));
 

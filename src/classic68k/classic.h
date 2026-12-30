@@ -32,9 +32,8 @@ struct classic_app {
 	const char *path;      /* application file path (caller-owned) */
 	uint32_t code0_at;     /* guest address of CODE 0 bytes (CODE apps) */
 	uint32_t code0_len;    /* length of CODE 0 */
-	uint32_t code0_fork_offset; /* offset within resource fork to CODE 0 data */
-	uint16_t jump_table_at;/* jump table offset from CODE 0 start (jtoff), or
-	                           guest address for synthetic tests */
+	uint16_t jump_table_at;/* CODE 0 jump table size in bytes, or guest address
+	                           for synthetic tests */
 	uint16_t num_segments; /* number of CODE segments (for jump table size) */
 	uint32_t a5_world_size;/* recommended A5 world size (from SIZE resource, else default) */
 	uint32_t stack_size;   /* recommended stack size (from SIZE resource, else default) */

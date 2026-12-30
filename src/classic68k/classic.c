@@ -12,7 +12,6 @@
  */
 #include "classic.h"
 #include "resource_fork.h"
-#include "classic_res.h"
 #include "trap_registry.h"
 #include "classic_pef.h"
 
@@ -170,26 +169,30 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 		return CLASSIC_NOT_CLASSIC;   /* no CODE 0: not a classic CODE app */
 	}
 
-	/* CODE 0's resource data begins with a 4-byte length/offset word followed
-	   by the jump table offset (big-endian).  The real entry point is at
-	   code0_at + jump_table_offset, so read the word at res.data_offset + 4. */
-	uint32_t jump_table_at = 0;
-	if (res.data_offset + 8 <= len) {
-		jump_table_at = ((uint32_t)buf[res.data_offset + 4] << 24) |
-		                ((uint32_t)buf[res.data_offset + 5] << 16) |
-		                ((uint32_t)buf[res.data_offset + 6] << 8) |
-		                (uint32_t)buf[res.data_offset + 7];
+	/* res.data_offset is already absolute within the resource fork: it points
+	   at the 4-byte big-endian CODE 0 resource length word.  The 16-byte CODE 0
+	   header that follows has: above_a5, below_a5, jump_table_size,
+	   jump_table_offset (Inside Macintosh: Memory 1992, 7-31). */
+	uint32_t code0_len = 0;
+	uint32_t jump_table_size = 0;
+	if (res.data_offset + 4 <= len) {
+		code0_len = ((uint32_t)buf[res.data_offset] << 24) |
+		            ((uint32_t)buf[res.data_offset + 1] << 16) |
+		            ((uint32_t)buf[res.data_offset + 2] << 8) |
+		            (uint32_t)buf[res.data_offset + 3];
 	}
-
-	/* data_off is the offset from the start of the resource fork to its data area.
-	   res.data_offset is relative to data_off, so the absolute offset is data_off + res.data_offset. */
-	uint32_t data_off = classic_res_rd32(buf, len, 0);
+	if (res.data_offset + 4 + 12 <= len) {
+		jump_table_size = ((uint32_t)buf[res.data_offset + 12] << 24) |
+		                  ((uint32_t)buf[res.data_offset + 13] << 16) |
+		                  ((uint32_t)buf[res.data_offset + 14] << 8) |
+		                  (uint32_t)buf[res.data_offset + 15];
+	}
 
 	app->path = path;
 	app->code0_at = 0x00200000u;   /* guest address where CODE 0 is loaded */
-	app->code0_fork_offset = data_off + res.data_offset;
-	app->code0_len = res.data_length;   /* sentinel if unknown */
-	app->jump_table_at = (uint16_t)jump_table_at;
+	app->code0_len = (code0_len > 0 && code0_len <= len - res.data_offset - 4)
+	                 ? code0_len : res.data_length;   /* sentinel if unknown */
+	app->jump_table_at = (uint16_t)jump_table_size;
 	/* Count CODE segments for jump table size. */
 	app->num_segments = classic_resource_fork_count_type(buf, len, CLASSIC_RES_CODE, err);
 	/* Collect CODE segment data pointers for LoadSeg.  Each resource's data

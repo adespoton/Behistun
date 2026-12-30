@@ -596,13 +596,13 @@
 0xA8A9	InsetRect	CLASSIC	inset Rect in memory (QuickDraw)
 0xA8AA	SectRect	CLASSIC	intersect two Rects, return Boolean
 0xA933	AppendMenu	CLASSIC	append Pascal string as menu item (Carbon NSMenu)
-0xA94D	UncategorizedToolbox	CLASSIC	headless stub
+0xA94D	AppendResMenu	CLASSIC	Menu Manager
 0xA98D	UncategorizedToolbox	CLASSIC	headless stub
 0xA998	Count1Types	CLASSIC	count unique resource types among loaded resources
 0xA999	Get1Resource	CLASSIC	load resource by type and ID from current resource file
 0xA9A7	Count1Resources	CLASSIC	count resources of a type in current resource file
 0xA9AD	UncategorizedToolbox	CLASSIC	headless stub
-0xA9BF	UncategorizedToolbox	CLASSIC	headless stub
+0xA9BF	GetMenu	CLASSIC	Menu Manager
 0xA9C9	UncategorizedToolbox	CLASSIC	headless stub
 0xA9F2	UncategorizedToolbox	CLASSIC	headless stub
 0xA9FA	UncategorizedToolbox	CLASSIC	headless stub
