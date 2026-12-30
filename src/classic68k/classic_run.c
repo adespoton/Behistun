@@ -126,13 +126,18 @@ skip_code0:
 			return CLASSIC_ERR_FAILURE;
 		}
 	}
-	/* Map a 9 MB region below CODE 0 so software can jump to addresses
-	   below CODE 0 without faulting. MEM_FIXED replaces any existing
-	   mapping, so this is safe even if the low-memory block already
-	   mapped page 0. */
-	if (mem_alloc(0x0, 0x00900000, MEM_FIXED) != 0x0) {
-		fprintf(stderr, "LaunchCFMApp: %s: cannot map low-memory region\n", app->path);
-		return CLASSIC_ERR_FAILURE;
+	/* Map a large region below CODE 0 so software can jump to addresses
+	   below CODE 0 without faulting. Skip pages already mapped by the
+	   caller (e.g. synthetic CODE placed at 0x00200000) to avoid
+	   zeroing them with MAP_FIXED remapping. */
+	for (uint32_t pg = 0x0; pg < 0x00900000; pg += 0x1000) {
+		if (!mem_mapped(pg, 0x1000)) {
+			if (mem_alloc(pg, 0x1000, MEM_FIXED) != pg) {
+				fprintf(stderr, "LaunchCFMApp: %s: cannot map page 0x%08x\n",
+					app->path, pg);
+				return CLASSIC_ERR_FAILURE;
+			}
+		}
 	}
 	/* Install CODE 0 into guest memory after all memory mappings, so its
 	   data is not zeroed by MEM_FIXED remaps of low pages. */
