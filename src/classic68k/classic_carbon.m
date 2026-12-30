@@ -38,12 +38,22 @@
 /* Key code for Q on Mac (ANSI keyboard). */
 #define CLASSIC_CARBON_KEY_Q 0x0C
 
+/* In headless-survey mode (CLASSIC68K_HEADLESS=1), all classic_carbon_*
+   functions are no-ops so we can survey non-UI traps without host UI. */
+#define CARBON_HEADLESS_RETVAL(retval) do { if (g_classic68k_headless) return (retval); } while (0)
+#define CARBON_HEADLESS_VOID() do { if (g_classic68k_headless) return; } while (0)
+
 /* ------------------------------------------------------------------ */
 /* Static state. */
 
 static int g_carbon_inited = 0;
 /* Flag: user pressed Command-Q. */
 static volatile int g_quit_requested = 0;
+
+/* Headless-survey mode: when non-zero, all classic_carbon_* host UI calls
+   are skipped (no-op).  Set by the CLASSIC68K_HEADLESS environment
+   variable. */
+int g_classic68k_headless = 0;
 
 /* Quit action handler for the Application menu's Quit item. */
 @interface ClassicCarbonAppDelegate : NSObject
@@ -154,6 +164,15 @@ static int qd_pascal_to_c(uint32_t ptr, char *buf, uint32_t bufsize) {
 int classic_carbon_init(void) {
 	if (g_carbon_inited) return 0;
 
+	/* Headless-survey mode: skip all host UI setup.  Non-UI traps and
+	   headless classic_qd operations still work normally. */
+	if (getenv("CLASSIC68K_HEADLESS") != NULL) {
+		g_classic68k_headless = 1;
+		g_carbon_inited = 1;
+		fprintf(stderr, "classic68k: headless-survey mode (UI calls disabled)\n");
+		return 0;
+	}
+
 	/* Ensure the shared NSApplication exists. */
 	[NSApplication sharedApplication];
 	[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
@@ -181,6 +200,7 @@ int classic_carbon_init(void) {
 }
 
 void classic_carbon_shutdown(void) {
+	CARBON_HEADLESS_VOID();
 	if (!g_carbon_inited) return;
 
 	for (int i = 0; i < CLASSIC_CARBON_MAX_WINDOWS; i++) {
@@ -206,6 +226,7 @@ void classic_carbon_shutdown(void) {
 }
 
 int classic_carbon_poll(void) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 
 	/* Pump the AppKit event loop non-blocking. */
@@ -237,6 +258,7 @@ int classic_carbon_window_create(uint32_t guest_window_ptr,
                                  int16_t top, int16_t left,
                                  int16_t bottom, int16_t right,
                                  int visible) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 
 	int slot = carbon_window_free_slot();
@@ -277,6 +299,7 @@ int classic_carbon_window_create(uint32_t guest_window_ptr,
 }
 
 int classic_carbon_window_show(uint32_t guest_window_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_window_slot_by_guest(guest_window_ptr);
 	if (slot < 0) return -1;
@@ -286,6 +309,7 @@ int classic_carbon_window_show(uint32_t guest_window_ptr) {
 }
 
 int classic_carbon_window_hide(uint32_t guest_window_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_window_slot_by_guest(guest_window_ptr);
 	if (slot < 0) return -1;
@@ -295,6 +319,7 @@ int classic_carbon_window_hide(uint32_t guest_window_ptr) {
 
 int classic_carbon_window_set_title(uint32_t guest_window_ptr,
                                     const char *title) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_window_slot_by_guest(guest_window_ptr);
 	if (slot < 0) return -1;
@@ -305,6 +330,7 @@ int classic_carbon_window_set_title(uint32_t guest_window_ptr,
 }
 
 int classic_carbon_window_close(uint32_t guest_window_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_window_slot_by_guest(guest_window_ptr);
 	if (slot < 0) return -1;
@@ -316,6 +342,7 @@ int classic_carbon_window_close(uint32_t guest_window_ptr) {
 }
 
 uint32_t classic_carbon_front_window(void) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return 0;
 	NSWindow *front = [NSApp mainWindow];
 	if (!front) return 0;
@@ -329,12 +356,14 @@ uint32_t classic_carbon_front_window(void) {
 }
 
 int classic_carbon_draw_menubar(void) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	/* AppKit draws the menu bar automatically. */
 	return 0;
 }
 
 int classic_carbon_menu_create(int16_t menu_id, const char *title) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (carbon_menu_slot_by_id(menu_id) >= 0) return -1;
 
@@ -367,6 +396,7 @@ int classic_carbon_menu_create(int16_t menu_id, const char *title) {
 }
 
 int classic_carbon_menu_dispose(int16_t menu_id) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_menu_slot_by_id(menu_id);
 	if (slot < 0) return -1;
@@ -390,6 +420,7 @@ int classic_carbon_menu_dispose(int16_t menu_id) {
 }
 
 int classic_carbon_menu_append(int16_t menu_id, const char *title) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_menu_slot_by_id(menu_id);
 	if (slot < 0) return -1;
@@ -401,6 +432,7 @@ int classic_carbon_menu_append(int16_t menu_id, const char *title) {
 }
 
 int classic_carbon_menu_enable(int16_t menu_id, int16_t item, int enable) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_menu_slot_by_id(menu_id);
 	if (slot < 0) return -1;
@@ -414,6 +446,7 @@ int classic_carbon_menu_enable(int16_t menu_id, int16_t item, int enable) {
 }
 
 int classic_carbon_menu_check(int16_t menu_id, int16_t item, int check) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	(void)item;
 	int slot = carbon_menu_slot_by_id(menu_id);
@@ -429,6 +462,7 @@ int classic_carbon_menu_check(int16_t menu_id, int16_t item, int check) {
 }
 
 int classic_carbon_menu_get_handle(int16_t menu_id, uint32_t *handle_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited || !handle_out) return -1;
 	int slot = carbon_menu_slot_by_id(menu_id);
 	if (slot < 0) return -1;
@@ -438,6 +472,7 @@ int classic_carbon_menu_get_handle(int16_t menu_id, uint32_t *handle_out) {
 }
 
 int classic_carbon_menu_calc_size(int16_t menu_id) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_menu_slot_by_id(menu_id);
 	if (slot < 0) return -1;
@@ -448,6 +483,7 @@ int classic_carbon_menu_calc_size(int16_t menu_id) {
 }
 
 int classic_carbon_set_menubar(uint32_t menu_bar_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	/* menu_bar_ptr points to a 'MBAR' resource: count (word) followed by
 	   menu resource IDs (words). */
 	if (!g_carbon_inited) return -1;
@@ -481,16 +517,19 @@ int classic_carbon_set_menubar(uint32_t menu_bar_ptr) {
 }
 
 int classic_carbon_key_down(uint32_t modifiers, uint32_t key_code) {
+	CARBON_HEADLESS_RETVAL(0);
 	(void)modifiers;
 	(void)key_code;
 	return g_quit_requested ? 1 : 0;
 }
 
 int classic_carbon_quit_requested(void) {
+	CARBON_HEADLESS_RETVAL(0);
 	return g_quit_requested;
 }
 
 void classic_carbon_quit_reset(void) {
+	CARBON_HEADLESS_VOID();
 	g_quit_requested = 0;
 }
 
@@ -529,6 +568,7 @@ int classic_carbon_dialog_create(uint32_t guest_dialog_ptr,
                                  int16_t top, int16_t left,
                                  int16_t bottom, int16_t right,
                                  int visible) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (carbon_dialog_slot_by_guest(guest_dialog_ptr) >= 0) return -1;
 
@@ -557,6 +597,7 @@ int classic_carbon_dialog_create(uint32_t guest_dialog_ptr,
 }
 
 int classic_carbon_dialog_show(uint32_t guest_dialog_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
 	if (slot < 0) return -1;
@@ -565,6 +606,7 @@ int classic_carbon_dialog_show(uint32_t guest_dialog_ptr) {
 }
 
 int classic_carbon_dialog_hide(uint32_t guest_dialog_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
 	if (slot < 0) return -1;
@@ -573,6 +615,7 @@ int classic_carbon_dialog_hide(uint32_t guest_dialog_ptr) {
 }
 
 int classic_carbon_dialog_close(uint32_t guest_dialog_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
 	if (slot < 0) return -1;
@@ -585,6 +628,7 @@ int classic_carbon_dialog_close(uint32_t guest_dialog_ptr) {
 }
 
 int classic_carbon_modal_dialog(uint32_t guest_dialog_ptr, uint16_t *item_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_dialog_slot_by_guest(guest_dialog_ptr);
 	if (slot < 0) return -1;
@@ -611,6 +655,7 @@ int classic_carbon_dialog_select(uint32_t guest_event_ptr,
                                  uint32_t *d0_out,
                                  uint32_t *a0_out,
                                  uint16_t *item_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!guest_event_ptr || !d0_out || !a0_out || !item_out) return -1;
 
@@ -655,6 +700,7 @@ int classic_carbon_find_dialog_item(uint32_t guest_dialog_ptr,
                                     uint16_t event,
                                     uint16_t *item_out,
                                     uint32_t *item_handle_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!guest_dialog_ptr || !item_out || !item_handle_out) return -1;
 
@@ -675,6 +721,7 @@ int classic_carbon_control_create(uint32_t guest_control_ptr,
                                   int16_t top, int16_t left,
                                   int16_t bottom, int16_t right,
                                   int control_type) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (carbon_control_slot_by_guest(guest_control_ptr) >= 0) return -1;
 
@@ -717,6 +764,7 @@ int classic_carbon_control_create(uint32_t guest_control_ptr,
 }
 
 int classic_carbon_control_dispose(uint32_t guest_control_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -728,6 +776,7 @@ int classic_carbon_control_dispose(uint32_t guest_control_ptr) {
 }
 
 int classic_carbon_control_show(uint32_t guest_control_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -738,6 +787,7 @@ int classic_carbon_control_show(uint32_t guest_control_ptr) {
 }
 
 int classic_carbon_control_hide(uint32_t guest_control_ptr) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -748,6 +798,7 @@ int classic_carbon_control_hide(uint32_t guest_control_ptr) {
 }
 
 int classic_carbon_control_hilite(uint32_t guest_control_ptr, int16_t hilite) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -758,6 +809,7 @@ int classic_carbon_control_hilite(uint32_t guest_control_ptr, int16_t hilite) {
 }
 
 int classic_carbon_control_set_value(uint32_t guest_control_ptr, int16_t value) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -766,6 +818,7 @@ int classic_carbon_control_set_value(uint32_t guest_control_ptr, int16_t value) 
 }
 
 int classic_carbon_control_get_value(uint32_t guest_control_ptr, int16_t *value_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!value_out) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
@@ -775,6 +828,7 @@ int classic_carbon_control_get_value(uint32_t guest_control_ptr, int16_t *value_
 }
 
 int classic_carbon_control_set_min(uint32_t guest_control_ptr, int16_t min_val) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -783,6 +837,7 @@ int classic_carbon_control_set_min(uint32_t guest_control_ptr, int16_t min_val) 
 }
 
 int classic_carbon_control_get_min(uint32_t guest_control_ptr, int16_t *min_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!min_out) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
@@ -792,6 +847,7 @@ int classic_carbon_control_get_min(uint32_t guest_control_ptr, int16_t *min_out)
 }
 
 int classic_carbon_control_set_max(uint32_t guest_control_ptr, int16_t max_val) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
 	if (slot < 0) return -1;
@@ -800,6 +856,7 @@ int classic_carbon_control_set_max(uint32_t guest_control_ptr, int16_t max_val) 
 }
 
 int classic_carbon_control_get_max(uint32_t guest_control_ptr, int16_t *max_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!max_out) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
@@ -809,6 +866,7 @@ int classic_carbon_control_get_max(uint32_t guest_control_ptr, int16_t *max_out)
 }
 
 int classic_carbon_control_track(uint32_t guest_control_ptr, uint16_t *part_out) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	if (!part_out) return -1;
 	int slot = carbon_control_slot_by_guest(guest_control_ptr);
@@ -819,6 +877,7 @@ int classic_carbon_control_track(uint32_t guest_control_ptr, uint16_t *part_out)
 }
 
 int classic_carbon_control_kill_all(void) {
+	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	for (int i = 0; i < CLASSIC_CARBON_MAX_WINDOWS; i++) {
 		if (g_carbon_controls[i].in_use) {

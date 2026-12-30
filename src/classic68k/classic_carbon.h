@@ -32,6 +32,12 @@ void classic_carbon_shutdown(void);
    updates) are processed.  Returns 0 on success, -1 if quit requested. */
 int classic_carbon_poll(void);
 
+/* Headless-survey mode: when non-zero, all classic_carbon_* host UI calls
+   are skipped (no-op), allowing exhaustive testing of non-UI traps and
+   logic paths without connecting to the host UI.  Set by the
+   CLASSIC68K_HEADLESS environment variable. */
+extern int g_classic68k_headless;
+
 /* Create a Carbon window for a classic window.  Maps the guest window
    pointer to a Carbon WindowRef.  Returns 0 on success. */
 int classic_carbon_window_create(uint32_t guest_window_ptr,
