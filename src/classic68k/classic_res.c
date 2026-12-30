@@ -88,7 +88,7 @@ static int classic_res_find(uint32_t type, int16_t id) {
 }
 
 /* Read a big-endian 32-bit value from the resource fork at offset `off`. */
-static uint32_t classic_res_rd32(const uint8_t *buf, size_t len, uint32_t off) {
+uint32_t classic_res_rd32(const uint8_t *buf, size_t len, uint32_t off) {
     if (off + 4 > len) return 0;
     return ((uint32_t)buf[off] << 24) | ((uint32_t)buf[off + 1] << 16) |
            ((uint32_t)buf[off + 2] << 8) | (uint32_t)buf[off + 3];

@@ -12,6 +12,7 @@
  */
 #include "classic.h"
 #include "resource_fork.h"
+#include "classic_res.h"
 #include "trap_registry.h"
 #include "classic_pef.h"
 
@@ -180,8 +181,13 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 		                (uint32_t)buf[res.data_offset + 7];
 	}
 
+	/* data_off is the offset from the start of the resource fork to its data area.
+	   res.data_offset is relative to data_off, so the absolute offset is data_off + res.data_offset. */
+	uint32_t data_off = classic_res_rd32(buf, len, 0);
+
 	app->path = path;
-	app->code0_at = res.data_offset;
+	app->code0_at = 0x00200000u;   /* guest address where CODE 0 is loaded */
+	app->code0_fork_offset = data_off + res.data_offset;
 	app->code0_len = res.data_length;   /* sentinel if unknown */
 	app->jump_table_at = (uint16_t)jump_table_at;
 	/* Count CODE segments for jump table size. */
