@@ -365,6 +365,13 @@ int classic_boot_code_app(struct classic_launch *l) {
 	   - Application globals above A5 (heap starts there).
 	 */
 	uint32_t jt_at = a5 - jt_len;
+	/* Ensure jump table (below A5) doesn't overlap with CODE 0.
+	   If it does, raise A5 above CODE 0 + jump table + padding. */
+	if (jt_at < code0_at + l->code0_len) {
+		a5 = code0_at + l->code0_len + jt_len + 0x1000u;
+		jt_at = a5 - jt_len;
+		st16(LM_CurJTOffset, (uint16_t)(int16_t)(jt_at - a5));
+	}
 	for (uint32_t pg = jt_at & 0xFFFFF000u; pg < jt_at + jt_len; pg += 0x1000u) {
 		if (!mem_mapped(pg, 0x1000u)) {
 			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) return -1;

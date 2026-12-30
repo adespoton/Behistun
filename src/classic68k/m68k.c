@@ -432,11 +432,12 @@ static int cc_true(m68k_regs_t *r, uint32_t cc) {
    destination EA in bits 8-6 (mode), 11-9 (reg). */
 static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc) {
     uint32_t npc = pc + 2;
-    uint32_t src_mode = EA_MODE(w);
-    uint32_t src_reg = EA_REG(w);
+    /* MOVE <ea>,<ea>: src mode/reg = bits 5-0, dst mode/reg = bits 11-6 */
+    uint32_t src_mode = EA_MODE(w);   /* bits 5-3 = source mode */
+    uint32_t src_reg = EA_REG(w);     /* bits 2-0 = source register */
     uint32_t src_ea = (src_mode << 3) | src_reg;
-    uint32_t dst_mode = (w >> 6) & 7u;
-    uint32_t dst_reg = (w >> 9) & 7u;
+    uint32_t dst_mode = (w >> 9) & 7u;   /* bits 11-9 = dest mode */
+    uint32_t dst_reg = (w >> 6) & 7u;   /* bits 8-6 = dest register */
     uint32_t dst_ea = (dst_mode << 3) | dst_reg;
     uint32_t val;
     uint32_t sz = size_bytes(size);
