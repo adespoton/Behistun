@@ -231,4 +231,11 @@
 # Gestalt machine type (for reference)
 # machine types are returned in D0 as BCD or numeric codes
 
+# CFM / Code Fragment Manager (CLASSIC: runtime stubs).
+0xAA30	GetDiskFragment	CLASSIC	locate and load code fragment from disk
+0xAA31	GetMemFragment	CLASSIC	locate and load code fragment from memory
+0xAA34	CloseConnection	CLASSIC	close a code fragment connection
+0xAA35	FindSymbol	CLASSIC	find a symbol in a code fragment
+0xAA36	CheckForUniversalAddress	CLASSIC	check if address is universal
+
 # End of registry
