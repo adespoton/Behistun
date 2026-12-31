@@ -895,3 +895,20 @@ void classic_qd_dump(FILE *out) {
 			g_draw_ops[i].text);
 	}
 }
+
+/* Return the number of pending draw ops in the headless log. */
+uint32_t classic_qd_draw_op_count(void) {
+	return g_n_draw_ops;
+}
+
+/* Copy the i-th pending draw op into *out. Returns 0 on success. */
+int classic_qd_draw_op_at(uint32_t i, struct classic_qd_draw_op *out) {
+	if (!out || i >= g_n_draw_ops) return -1;
+	*out = g_draw_ops[i];
+	return 0;
+}
+
+/* Clear all pending draw ops after they have been rendered. */
+void classic_qd_draw_ops_clear(void) {
+	g_n_draw_ops = 0;
+}

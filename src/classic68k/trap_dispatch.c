@@ -30,6 +30,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <AudioToolbox/AudioServices.h>
 
 /* unimpErr = -4, the classic "not implemented" error. */
 #define CLASSIC_UNIMP_ERR 0xFFFFFFFCu
@@ -2728,10 +2729,36 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_forward_darling_trap(ctx, entry, result);
 	}
 
-	/* Sound Manager traps (DARLING: Darling's CarbonSound serves these
-	   via guest_call). */
+	/* Sound Manager traps (CLASSIC: served by the classic runtime using
+	   host audio via AudioToolbox/AudioServices.  SysBeep plays the
+	   system alert sound; version/status traps return sensible values;
+	   playback/channel traps are no-op stubs that accept the call). */
 	switch (word) {
 	case 0xA400:   /* SysBeep: system beep. */
+		AudioServicesPlaySystemSound(1000);   /* system alert sound */
+		r->d[0] = 0;
+		return 0;
+	case 0xA408:   /* SndSoundManagerVersion: sound manager version. */
+		r->d[0] = 0x0300u;   /* Sound Manager 3.0 */
+		return 0;
+	case 0xA40F:   /* SndGetSysBeepState: get sys beep state. */
+		r->d[0] = 1;   /* sys beep enabled */
+		return 0;
+	case 0xA410:   /* SndSetSysBeepState: set sys beep state. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA411:   /* GetSysBeepVolume: get sys beep volume. */
+		r->d[0] = 0;   /* default volume */
+		return 0;
+	case 0xA412:   /* SetSysBeepVolume: set sys beep volume. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA413:   /* GetDefaultOutputVolume: get default output volume. */
+		r->d[0] = 0;
+		return 0;
+	case 0xA414:   /* SetDefaultOutputVolume: set default output volume. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA401:   /* SndNewChannel: sound channel. */
 	case 0xA402:   /* SndDisposeChannel: dispose sound channel. */
 	case 0xA403:   /* SndDoCommand: sound command. */
@@ -2739,19 +2766,12 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA405:   /* SndChannelStatus: sound channel status. */
 	case 0xA406:   /* SndPlay: play sound. */
 	case 0xA407:   /* SndPlayDoubleBuffer: play double buffer. */
-	case 0xA408:   /* SndSoundManagerVersion: sound manager version. */
 	case 0xA409:   /* SndStartFilePlay: start file play. */
 	case 0xA40A:   /* SndPauseFilePlay: pause file play. */
 	case 0xA40B:   /* SndStopFilePlay: stop file play. */
 	case 0xA40C:   /* SndControl: sound control. */
 	case 0xA40D:   /* SndAddModifier: add sound modifier. */
 	case 0xA40E:   /* SndManagerStatus: sound manager status. */
-	case 0xA40F:   /* SndGetSysBeepState: get sys beep state. */
-	case 0xA410:   /* SndSetSysBeepState: set sys beep state. */
-	case 0xA411:   /* GetSysBeepVolume: get sys beep volume. */
-	case 0xA412:   /* SetSysBeepVolume: set sys beep volume. */
-	case 0xA413:   /* GetDefaultOutputVolume: get default output volume. */
-	case 0xA414:   /* SetDefaultOutputVolume: set default output volume. */
 	case 0xA415:   /* SndGetInfo: sound info. */
 	case 0xA416:   /* SndSetInfo: set sound info. */
 	case 0xA417:   /* GetSoundHeaderOffset: get sound header offset. */
@@ -2780,7 +2800,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA42E:   /* SPBSignInDevice: sign in device. */
 	case 0xA42F:   /* SPBSignOutDevice: sign out device. */
 	case 0xA430:   /* SndRecord: record sound. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = 0;   /* noErr */
+		return 0;
 	}
 
 	/* QuickDraw traps (DARLING: Darling's QD serves these via guest_call).

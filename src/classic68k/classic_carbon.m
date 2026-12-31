@@ -250,6 +250,9 @@ int classic_carbon_poll(void) {
 	                                      dequeue:YES];
 	}
 
+	/* Flush pending QuickDraw draw ops into host windows. */
+	classic_carbon_draw_flush();
+
 	return g_quit_requested ? -1 : 0;
 }
 
@@ -359,6 +362,114 @@ int classic_carbon_draw_menubar(void) {
 	CARBON_HEADLESS_RETVAL(0);
 	if (!g_carbon_inited) return -1;
 	/* AppKit draws the menu bar automatically. */
+	return 0;
+}
+
+int classic_carbon_draw_flush(void) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited) return -1;
+
+	uint32_t count = classic_qd_draw_op_count();
+	if (count == 0) return 0;
+
+	/* Find the front window. */
+	uint32_t front_ptr = classic_qd_front_window();
+	if (!front_ptr) {
+		classic_qd_draw_ops_clear();
+		return 0;
+	}
+
+	int slot = carbon_window_slot_by_guest(front_ptr);
+	if (slot < 0) {
+		classic_qd_draw_ops_clear();
+		return 0;
+	}
+
+	NSWindow *win = g_carbon_windows[slot].ns_window;
+	if (!win) {
+		classic_qd_draw_ops_clear();
+		return 0;
+	}
+
+	/* Lock focus on the window to get a CGContext for Core Graphics drawing. */
+	[win lockFocus];
+	CGContextRef ctx = [[NSGraphicsContext currentContext] CGContext];
+	CGContextSaveGState(ctx);
+
+	/* Classic Mac coordinates: origin top-left, y down.
+	   Cocoa coordinates: origin bottom-left, y up.
+	   Flip vertically so classic Mac drawing appears right-side up. */
+	NSRect bounds = [win bounds];
+	CGContextScaleCTM(ctx, 1.0, -1.0);
+	CGContextTranslateCTM(ctx, 0.0, -bounds.size.height);
+
+	/* Default graphics state: black foreground, white background. */
+	CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 1.0);
+	CGContextSetRGBStrokeColor(ctx, 0.0, 0.0, 0.0, 1.0);
+	CGContextSetLineWidth(ctx, 1.0);
+
+	for (uint32_t i = 0; i < count; i++) {
+		struct classic_qd_draw_op op;
+		if (classic_qd_draw_op_at(i, &op) != 0) continue;
+
+		switch (op.type) {
+		case 0: /* DrawString */
+		case 1: /* DrawText */
+		case 2: /* DrawChar */
+			/* Draw text at current pen location. */
+			{
+				uint32_t pen_loc = classic_qd_pen_location();
+				int16_t pen_v = (int16_t)(pen_loc & 0xFFFFu);
+				int16_t pen_h = (int16_t)(pen_loc >> 16);
+
+				/* Use the window's font (Helvetica 12pt). */
+				CGContextSelectFont(ctx, "Helvetica", 12.0, kCGEncodingMacRoman);
+				CGContextShowTextAtPoint(ctx,
+					(CGFloat)pen_h, (CGFloat)pen_v,
+					(const char *)op.text, (size_t)op.len);
+			}
+			break;
+
+		case 3: /* FrameRect */
+			CGContextStrokeRect(ctx, CGRectMake(op.rect[1], op.rect[0],
+				op.rect[3] - op.rect[1], op.rect[2] - op.rect[0]));
+			break;
+
+		case 4: /* PaintRect */
+			CGContextFillRect(ctx, CGRectMake(op.rect[1], op.rect[0],
+				op.rect[3] - op.rect[1], op.rect[2] - op.rect[0]));
+			break;
+
+		case 5: /* EraseRect */
+			CGContextSetRGBFillColor(ctx, 1.0, 1.0, 1.0, 1.0);
+			CGContextFillRect(ctx, CGRectMake(op.rect[1], op.rect[0],
+				op.rect[3] - op.rect[1], op.rect[2] - op.rect[0]));
+			CGContextSetRGBFillColor(ctx, 0.0, 0.0, 0.0, 1.0);
+			break;
+
+		case 13: /* LineTo: draw from current pen to op.pt */
+			{
+				uint32_t pen_loc = classic_qd_pen_location();
+				int16_t pen_v = (int16_t)(pen_loc & 0xFFFFu);
+				int16_t pen_h = (int16_t)(pen_loc >> 16);
+				CGContextMoveToPoint(ctx, (CGFloat)pen_h, (CGFloat)pen_v);
+				CGContextAddLineToPoint(ctx, (CGFloat)op.pt[1], (CGFloat)op.pt[0]);
+				CGContextStrokePath(ctx);
+			}
+			break;
+
+		case 14: /* MoveTo: no drawing, pen position updated elsewhere */
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	CGContextRestoreGState(ctx);
+	[win unlockFocus];
+
+	classic_qd_draw_ops_clear();
 	return 0;
 }
 

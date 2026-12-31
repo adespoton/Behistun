@@ -63,6 +63,12 @@ uint32_t classic_carbon_front_window(void);
 /* Draw the menu bar (redraw all Carbon menus). */
 int classic_carbon_draw_menubar(void);
 
+/* Render all pending QuickDraw draw ops into the front Carbon window
+   using Core Graphics (GPU-accelerated via the window's backing store).
+   Called between instruction slices so Classic Mac drawing appears on
+   the host display.  Returns 0 on success. */
+int classic_carbon_draw_flush(void);
+
 /* Create a Carbon menu.  Returns 0 on success. */
 int classic_carbon_menu_create(int16_t menu_id, const char *title);
 

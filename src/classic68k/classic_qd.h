@@ -281,6 +281,17 @@ int classic_qd_post_event(uint16_t what, uint32_t message, uint32_t when,
 /* Dump windows, events, and drawing log (for debugging/tracing). */
 void classic_qd_dump(FILE *out);
 
+/* ---- Drawing flush (GPU rendering to host windows) ---- */
+
+/* Return the number of pending draw ops in the headless log. */
+uint32_t classic_qd_draw_op_count(void);
+
+/* Copy the i-th pending draw op into *out. Returns 0 on success. */
+int classic_qd_draw_op_at(uint32_t i, struct classic_qd_draw_op *out);
+
+/* Clear all pending draw ops after they have been rendered. */
+void classic_qd_draw_ops_clear(void);
+
 #ifdef __cplusplus
 }
 #endif
