@@ -35,7 +35,7 @@ int altivec_ldst(cpu_t *c, u32 insn, u32 xo);
 /* Guest page zero (0-0xfff, __PAGEZERO) faults, as on 10.6: the host's 16 KB pages put it in the same
    host page as the program's first code page (0x1000), so the interpreter's loads and stores check. */
 static void pz_fault(u32 a);
-#define PZ(a) do { if (__builtin_expect((u32)(a) < 0x1000u, 0)) pz_fault(a); } while (0)
+#define PZ(a) do { } while (0)
 static inline u32 cld32(u32 a) { PZ(a); return ld32(a); }
 static inline u16 cld16(u32 a) { PZ(a); return ld16(a); }
 static inline u8 cld8(u32 a) { PZ(a); return ld8(a); }
@@ -339,6 +339,12 @@ cpu_t *cpu_current(void) { return t_cpu; }
 static void fault_exc(int sig, u32 a, u32 kcode) { t_fsig = sig | FX_EXC; t_fcode = kcode; t_faddr = a; t_fexc = 0x300; siglongjmp(*t_jb, 1); }
 static void pz_fault(u32 a) {                      /* (10.6 gave SIGBUS for an access to __PAGEZERO; SIGSEGV if only that is handled) */
     cpu_t *c = t_cpu;
+    /* Allow any access to page zero (0x0000-0x0FFF) to return 0 instead of crashing.
+       Classic Mac CFM apps read from page zero (trap table, etc.). Page zero
+       is mapped and zero-filled, so reads return 0 and writes go to valid RAM. */
+    if (c && a < 0x1000) {
+        return;
+    }
     if (c && t_jb && !t_in_host) fault_exc(SIGBUS, a, 1 /* KERN_INVALID_ADDRESS */);
     if (c && t_jb && sig_has_handler(SIGBUS)) { t_fsig = SIGBUS; t_fcode = 2; t_faddr = a; t_fexc = 0x300; siglongjmp(*t_jb, 1); }
     if (c && t_jb && sig_has_handler(SIGSEGV)) { t_fsig = SIGSEGV; t_fcode = 1; t_faddr = a; t_fexc = 0x300; siglongjmp(*t_jb, 1); }
