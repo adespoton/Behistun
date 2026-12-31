@@ -102,6 +102,30 @@ struct pef_section {
 #define PEF_LEGACY_HEADER_SIZE    44u
 #define PEF_SECTION_ENTRY_SIZE    28u
 #define PEF_LOADER_HEADER_SIZE    56u
+#define PEF_RELOC_SECTION_SIZE    12u   /* reloc section header: u16 + pad2 + u32 + u32 */
+
+/* PEF relocation section header (12 bytes). */
+struct pef_reloc_section {
+	uint16_t section_index;   /* section being relocated */
+	uint16_t pad;             /* padding */
+	uint32_t instruction_count;  /* number of u16 relocation ops */
+	uint32_t first_instruction;  /* byte offset into reloc program */
+};
+
+/* Callback type: resolve import `index` to a guest address.
+   Returns 0 for unresolved imports (stub). */
+typedef uint32_t (*pef_import_resolve)(int index);
+
+/* Apply the PEF relocation program to all instantiated sections in guest memory.
+   `import_values` supplies the resolved address of each imported symbol (stub OK).
+   Returns 0 on success, -1 on failure. */
+int pef_relocate_container(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	const uint32_t *sec_load_addrs,   /* per-section guest load address, or 0 if not loaded */
+	const uint32_t *sec_default_addrs, /* per-section default address */
+	const uint32_t *sec_sizes,        /* per-section image size */
+	int num_sections,
+	pef_import_resolve import_resolve);
 
 /* 'cfrg' resource fragment record (simplified). */
 struct classic_cfrg {

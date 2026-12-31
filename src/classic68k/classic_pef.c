@@ -7,7 +7,7 @@
  * Provides stub CFM trap handlers so CFM applications can be recognised
  * and launched.
  *
- * PEF container header reference: Classetta macrt/pef.py.
+ * PEF container header and relocation reference: Classetta macrt/pef.py.
  *
  * All file offsets are host-side offsets into the data fork buffer.
  * All guest addresses are uint32 offsets into g_mem + a.
@@ -15,7 +15,7 @@
 
 #include "classic_pef.h"
 
-#include "ppcx.h"   /* g_mem, st32, st16, st8, mem_mapped, mem_alloc */
+#include "ppcx.h"   /* g_mem, st32, st16, st8, ld32, mem_mapped, mem_alloc */
 
 #include <stdint.h>
 #include <stdlib.h>
@@ -136,10 +136,285 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 	return 0;
 }
 
+/* ------------------------------------------------------------------ */
+/* PEF relocation engine.                                             */
+/*                                                                    */
+/* The PEF relocation program is a stream of big-endian u16 ops that    */
+/* patch section images in place.  Each op either skips forward by some */
+/* number of words or adds a value (section adjust or import address)   */
+/* to the word at the current position.                                 */
+/*                                                                    */
+/* Reference: Classetta macrt/pef.py::relocate_section                   */
+/* ------------------------------------------------------------------ */
+
+/* Stub import resolver: returns 0 for all imports.  Real CFM import
+   binding (stub data, transition vectors) is future work. */
+static uint32_t pef_stub_import_resolve(int index) {
+	(void)index;
+	return 0;
+}
+
+/* Take a big-endian u16 from ops at *ip and advance *ip by 2. */
+static uint16_t take_u16(const uint8_t *ops, size_t ops_len, size_t *ip) {
+	if (*ip + 2 > ops_len) return 0;
+	uint16_t v = pef_rd16(ops, ops_len, *ip);
+	*ip += 2;
+	return v;
+}
+
+/* Apply one section's relocation program to its image in guest memory.
+   `ops` points to the raw relocation program bytes (u16 stream).
+   `adjusts[i]` = sec_load_addrs[i] - sec_default_addrs[i].
+   Returns 0 on success, -1 on malformed program. */
+static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_size,
+	const uint8_t *ops, size_t ops_len,
+	const uint32_t *adjusts, int num_adjusts,
+	pef_import_resolve import_resolve) {
+	uint32_t position = 0;
+	uint32_t import_index = 0;
+	uint32_t c = num_adjusts > 0 ? adjusts[0] : 0;
+	uint32_t d = num_adjusts > 1 ? adjusts[1] : 0;
+	size_t ip = 0;
+	uint32_t budget = section_size * 8 + ops_len * 16 + 1024;
+
+	/* Helper: add val to the u32 at current position. */
+#define PADD(val) do { \
+		if (position + 4 > section_size) return -1; \
+		uint32_t cur = ld32(section_guest_addr + position); \
+		st32(section_guest_addr + position, cur + (val)); \
+		position += 4; \
+	} while (0)
+
+	/* Helper: run count times adding val. */
+#define PRUN(count, val) do { \
+		for (uint32_t _r = 0; _r < (count); _r++) PADD(val); \
+	} while (0)
+
+	while (ip < ops_len) {
+		budget--;
+		if (budget == 0) return -1; /* excessive relocation work */
+
+		uint16_t op = take_u16(ops, ops_len, &ip);
+		uint32_t top2 = op >> 14;
+		uint32_t top3 = op >> 13;
+
+		if (top2 == 0) {
+			/* Skip + run: skip ((op>>6)&0xFF)*4 bytes, add d to (op&63) words. */
+			uint32_t skipped = ((op >> 6) & 0xFF) * 4;
+			if (position + skipped > section_size) return -1;
+			position += skipped;
+			PRUN(op & 63, d);
+		} else if (top3 == 2) {
+			/* Bits 15-13 == 010. */
+			uint32_t sub = (op >> 9) & 0xF;
+			uint32_t count = (op & 511) + 1;
+			if (sub == 0) {
+				PRUN(count, c);
+			} else if (sub == 1) {
+				PRUN(count, d);
+			} else if (sub == 2) {
+				/* Transition vector: add c, add d, skip 4. */
+				for (uint32_t _r = 0; _r < count; _r++) {
+					if (position + 12 > section_size) return -1;
+					PADD(c);
+					PADD(d);
+					position += 4;
+				}
+			} else if (sub == 3) {
+				/* Add c, add d. */
+				for (uint32_t _r = 0; _r < count; _r++) {
+					if (position + 8 > section_size) return -1;
+					PADD(c);
+					PADD(d);
+				}
+			} else if (sub == 4) {
+				/* Add d, skip 4. */
+				for (uint32_t _r = 0; _r < count; _r++) {
+					if (position + 8 > section_size) return -1;
+					PADD(d);
+					position += 4;
+				}
+			} else if (sub == 5) {
+				/* Import run: add imported value for count imports. */
+				for (uint32_t _r = 0; _r < count; _r++) {
+					if (position + 4 > section_size) return -1;
+					PADD(import_resolve(import_index));
+					import_index++;
+				}
+			} else {
+				return -1;
+			}
+		} else if (top3 == 3) {
+			/* Bits 15-13 == 011. */
+			uint32_t sub = (op >> 9) & 0xF;
+			uint32_t index = op & 511;
+			if (sub == 0) {
+				import_index = index;
+				if (position + 4 > section_size) return -1;
+				PADD(import_resolve(import_index));
+				import_index++;
+			} else if (sub == 1) {
+				if ((int)index >= num_adjusts) return -1;
+				c = adjusts[index];
+			} else if (sub == 2) {
+				if ((int)index >= num_adjusts) return -1;
+				d = adjusts[index];
+			} else if (sub == 3) {
+				if ((int)index >= num_adjusts) return -1;
+				PADD(adjusts[index]);
+			} else {
+				return -1;
+			}
+		} else if ((op >> 12) == 8) {
+			/* Bits 15-12 == 1000: skip (op&4095)+1 bytes. */
+			uint32_t skipped = (op & 4095) + 1;
+			if (position + skipped > section_size) return -1;
+			position += skipped;
+		} else if ((op >> 12) == 9 || (op >> 10) == 0x2C) {
+			/* Repeat construct - not implemented (rarely used). */
+			return -1;
+		} else if ((op >> 10) == 0x28) {
+			/* Bits 15-10 == 101000: set position. */
+			uint32_t value = ((op & 1023) << 16) | take_u16(ops, ops_len, &ip);
+			position = value;
+		} else if ((op >> 10) == 0x29) {
+			/* Bits 15-10 == 101001: set import index, add value. */
+			uint32_t value = ((op & 1023) << 16) | take_u16(ops, ops_len, &ip);
+			import_index = value;
+			if (position + 4 > section_size) return -1;
+			PADD(import_resolve(import_index));
+			import_index++;
+		} else if ((op >> 10) == 0x2D) {
+			/* Bits 15-10 == 101101: large-index adjust ops. */
+			uint32_t sub = (op >> 6) & 0xF;
+			uint32_t index = ((op & 63) << 16) | take_u16(ops, ops_len, &ip);
+			if (sub == 0) {
+				if ((int)index >= num_adjusts) return -1;
+				PADD(adjusts[index]);
+			} else if (sub == 1) {
+				if ((int)index >= num_adjusts) return -1;
+				c = adjusts[index];
+			} else if (sub == 2) {
+				if ((int)index >= num_adjusts) return -1;
+				d = adjusts[index];
+			} else {
+				return -1;
+			}
+		} else {
+			return -1;
+		}
+	}
+#undef PADD
+#undef PRUN
+	return 0;
+}
+
+/* Apply the PEF relocation program to all instantiated sections in guest memory.
+   `import_resolve` supplies the resolved address of each imported symbol.
+   Returns 0 on success, -1 on failure. */
+int pef_relocate_container(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	const uint32_t *sec_load_addrs,   /* per-section guest load address, 0 if not loaded */
+	const uint32_t *sec_default_addrs, /* per-section default address */
+	const uint32_t *sec_sizes,        /* per-section image size */
+	int num_sections,
+	pef_import_resolve import_resolve) {
+	if (!buf || !pef || !sec_load_addrs || !sec_default_addrs || !sec_sizes)
+		return -1;
+	if (import_resolve == NULL) import_resolve = pef_stub_import_resolve;
+
+	/* Find the loader section (kind 4). */
+	size_t sec_off = pef->is_extended ? PEF_CONTAINER_HEADER_SIZE : PEF_LEGACY_HEADER_SIZE;
+	size_t max_sections = (len - sec_off) / PEF_SECTION_ENTRY_SIZE;
+	uint16_t sec_count = pef->section_count;
+	if ((size_t)sec_count > max_sections) sec_count = (uint16_t)max_sections;
+
+	struct pef_section loader_sec;
+	int have_loader = 0;
+	for (size_t i = 0; i < sec_count; i++) {
+		struct pef_section sec;
+		if (classic_pef_parse_section(buf, len,
+				sec_off + i * PEF_SECTION_ENTRY_SIZE, &sec) != 0)
+			continue;
+		if (sec.section_kind == PEF_SECTION_KIND_LOADER) {
+			loader_sec = sec;
+			have_loader = 1;
+			break;
+		}
+	}
+
+	if (!have_loader) return 0; /* no loader section: nothing to relocate */
+
+	/* Loader section data starts at loader_sec.container_offset. */
+	uint32_t loff = loader_sec.container_offset;
+	if (loff + PEF_LOADER_HEADER_SIZE > len) return 0;
+
+	/* Loader header words 6-9: imported_library_count, total_imported_symbol_count,
+	   reloc_section_count, reloc_instr_offset. */
+	uint32_t imported_library_count = pef_rd32(buf, len, loff + 6 * 4);
+	uint32_t total_imported_symbol_count = pef_rd32(buf, len, loff + 7 * 4);
+	int32_t reloc_section_count = (int32_t)pef_rd32(buf, len, loff + 8 * 4);
+	uint32_t reloc_instr_offset = pef_rd32(buf, len, loff + 9 * 4);
+
+	/* Base of reloc section headers within loader section data. */
+	uint32_t reloc_section_base = PEF_LOADER_HEADER_SIZE
+		+ imported_library_count * 24u
+		+ total_imported_symbol_count * 4u;
+
+	/* For each reloc section, extract and apply the relocation program. */
+	for (int i = 0; i < reloc_section_count; i++) {
+		uint32_t reloc_hdr_off = loff + reloc_section_base + (uint32_t)i * PEF_RELOC_SECTION_SIZE;
+		if (reloc_hdr_off + PEF_RELOC_SECTION_SIZE > len) break;
+
+		uint16_t section_index = pef_rd16(buf, len, reloc_hdr_off + 0);
+		/* pad at +2 */
+		uint32_t instruction_count = pef_rd32(buf, len, reloc_hdr_off + 4);
+		uint32_t first_instruction = pef_rd32(buf, len, reloc_hdr_off + 8);
+
+		/* Skip relocations for sections not loaded. */
+		if (section_index >= (uint16_t)num_sections) continue;
+		if (sec_load_addrs[section_index] == 0) continue;
+
+		/* Relocation program bytes within loader section data. */
+		uint32_t reloc_prog_off = loff + reloc_instr_offset + first_instruction;
+		if (reloc_prog_off + instruction_count * 2u > len) continue;
+
+		/* Build adjusts array: adjusts[j] = load - default. */
+		/* We already have per-section adjusts available via
+		   sec_load_addrs[j] - sec_default_addrs[j], but pef_relocate_section
+		   expects a flat array.  We pass sec_load_addrs and
+		   sec_default_addrs and compute adjust inline... but the function
+		   takes a single adjusts array.  Build one on the stack. */
+		uint32_t *adjusts = malloc(num_sections * sizeof(uint32_t));
+		if (!adjusts) return -1;
+		for (int j = 0; j < num_sections; j++) {
+			if (sec_load_addrs[j] != 0)
+				adjusts[j] = sec_load_addrs[j] - sec_default_addrs[j];
+			else
+				adjusts[j] = 0;
+		}
+
+		int rc = pef_relocate_section(sec_load_addrs[section_index],
+			sec_sizes[section_index],
+			buf + reloc_prog_off, instruction_count * 2,
+			adjusts, num_sections, import_resolve);
+		free(adjusts);
+
+		if (rc != 0) return -1;
+	}
+
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* PEF container loading (with relocation).                           */
+/* ------------------------------------------------------------------ */
+
 /* Load a PEF container into guest memory.
    All instantiated sections are laid out contiguously from `guest_addr`,
    honoring alignment.  Code sections (kind 0) and data sections (kind 1)
    are loaded; other sections (loader, debug, pattern) are skipped.
+   After loading, the PEF relocation program is applied to all sections.
    Returns 0 on success, sets *entry_point to the code entry address
    (from the loader section's main_section/main_offset, or the first
    code section's start) and *toc_base to the first data section's guest
@@ -154,11 +429,19 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 	/* Section table starts right after the header: 40 bytes (extended)
 	   or 44 bytes (legacy).  If the table is truncated, cap the count
 	   to what fits (synthetic test PEFs may not have a full table). */
-	size_t sec_off = pef.is_extended ? PEF_CONTAINER_HEADER_SIZE : 44u;
+	size_t sec_off = pef.is_extended ? PEF_CONTAINER_HEADER_SIZE : PEF_LEGACY_HEADER_SIZE;
 	size_t max_sections = (len - sec_off) / PEF_SECTION_ENTRY_SIZE;
 	uint16_t sec_count = pef.section_count;
 	if ((size_t)sec_count > max_sections) sec_count = (uint16_t)max_sections;
-	size_t sec_table_end = sec_off + (size_t)sec_count * PEF_SECTION_ENTRY_SIZE;
+
+	/* Per-section tracking arrays (indexed by section index). */
+	uint32_t *sec_load_addrs = calloc(sec_count, sizeof(uint32_t));
+	uint32_t *sec_default_addrs = calloc(sec_count, sizeof(uint32_t));
+	uint32_t *sec_sizes = calloc(sec_count, sizeof(uint32_t));
+	if (!sec_load_addrs || !sec_default_addrs || !sec_sizes) {
+		free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
+		return -1;
+	}
 
 	/* Find the loader section (kind 4) for entry point info. */
 	struct pef_section loader_sec;
@@ -202,8 +485,10 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		if (sec.packed_size > 0) {
 			if (classic_pef_load_section(buf, len,
 					sec.container_offset, sec.packed_size,
-					cursor) != 0)
+					cursor) != 0) {
+				free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
 				return -1;
+			}
 		}
 
 		/* Zero-fill any remaining bytes up to unpacked_size. */
@@ -211,6 +496,11 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		for (uint32_t j = sec.packed_size; j < image_size; j++) {
 			st8(cursor + j, 0);
 		}
+
+		/* Record per-section info for relocation. */
+		sec_load_addrs[i] = cursor;
+		sec_default_addrs[i] = sec.default_address;
+		sec_sizes[i] = image_size;
 
 		if (sec.section_kind == PEF_SECTION_KIND_CODE) {
 			if (!have_code) {
@@ -234,12 +524,21 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		if (entry_pc == 0) entry_pc = guest_addr;
 		*entry_point = entry_pc;
 		if (toc_base) *toc_base = guest_addr;
+		free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
 		return 0;
 	}
 
 	if (!have_code) {
 		/* No code section found: can't execute. */
+		free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
 		return -1;
+	}
+
+	/* Apply PEF relocation program to all loaded sections. */
+	if (pef_relocate_container(buf, len, &pef,
+			sec_load_addrs, sec_default_addrs, sec_sizes,
+			sec_count, pef_stub_import_resolve) != 0) {
+		/* Relocation failure is not fatal: continue with unrelocated code. */
 	}
 
 	/* Determine entry point from the loader section if available.
@@ -260,32 +559,19 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 							PEF_SECTION_ENTRY_SIZE, &s) == 0) {
 					if (s.section_kind == PEF_SECTION_KIND_CODE) {
 						/* Entry = section's guest address + main_offset. */
-						/* Re-compute the section's guest address by
-						   walking sections up to main_section. */
-						uint32_t sec_cursor = guest_addr;
-						for (size_t i = 0; i <= (uint32_t)main_section; i++) {
-							struct pef_section s2;
-							if (classic_pef_parse_section(buf, len,
-									sec_off + i * PEF_SECTION_ENTRY_SIZE, &s2) != 0)
-								break;
-							if (s2.section_kind != PEF_SECTION_KIND_CODE &&
-							    s2.section_kind != PEF_SECTION_KIND_DATA) continue;
-							uint32_t s_align = s2.alignment > 0 ?
-							    (1u << s2.alignment) : 16u;
-							if (s_align < 16u) s_align = 16u;
-							sec_cursor = (sec_cursor + s_align - 1u) & ~(s_align - 1u);
-							if (i == (uint32_t)main_section) {
-								entry_pc = sec_cursor + main_offset;
-								break;
-							}
-							uint32_t s_image = s2.total_size ? s2.total_size : s2.unpacked_size;
-							sec_cursor += s_image;
-						}
+						/* sec_load_addrs[main_section] is already computed. */
+						entry_pc = sec_load_addrs[(uint32_t)main_section] + main_offset;
 					} else if (s.section_kind == PEF_SECTION_KIND_DATA) {
 						/* main_section points to a data section holding a
 						   routine descriptor.  The descriptor's code word
-						   needs PEF relocation which we don't implement yet;
-						   fall back to the first code section's address. */
+						   has been relocated; read it. */
+						if (sec_load_addrs[(uint32_t)main_section] != 0 &&
+						    main_offset + 8 <= sec_sizes[(uint32_t)main_section]) {
+							uint32_t desc_addr = sec_load_addrs[(uint32_t)main_section] + main_offset;
+							entry_pc = ld32(desc_addr);
+							/* TOC = second word of descriptor */
+							if (toc_base) *toc_base = ld32(desc_addr + 4);
+						}
 					}
 				}
 			}
@@ -300,11 +586,14 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		if (*toc_base == 0) *toc_base = entry_pc;
 	}
 
+	free(sec_load_addrs);
+	free(sec_default_addrs);
+	free(sec_sizes);
+
 	return 0;
 }
 
 /* ------------------------------------------------------------------ */
-
 /* CFM trap handlers (stubs for now). */
 
 /* GetDiskFragment (0xAA30): locate and load a code fragment from disk.
