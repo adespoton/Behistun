@@ -201,9 +201,11 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 
 /* Load a PEF container (from data fork buffer) into guest memory at
    `guest_addr`.  All instantiated sections are laid out contiguously
-   from `guest_addr` honoring alignment.  Returns 0 on success, sets
-   *entry_point to the code entry address and *toc_base to the RTOC
-   (data section base) if toc_base is not NULL.  Returns -1 on failure. */
+   from `guest_addr` honoring alignment.  Code sections (kind 0), data
+   sections (kind 1), and pattern-compressed sections (kind 2) are
+   loaded.  Returns 0 on success, sets *entry_point to the code entry
+   address and *toc_base to the RTOC (data section base) if toc_base
+   is not NULL.  Returns -1 on failure. */
 int classic_pef_load(const uint8_t *buf, size_t len,
 	uint32_t guest_addr, uint32_t *entry_point, uint32_t *toc_base);
 

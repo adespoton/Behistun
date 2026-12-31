@@ -121,7 +121,9 @@ static int classic_pef_parse_section(const uint8_t *buf, size_t len,
 	return 0;
 }
 
-/* Load a PEF section into guest memory. */
+/* Load a PEF section into guest memory.  For pattern-compressed sections
+   (kind 2), the data is expanded from the packed container form.
+   Returns 0 on success, -1 on failure. */
 int classic_pef_load_section(const uint8_t *buf, size_t len,
 	uint32_t section_off, uint32_t section_len,
 	uint32_t guest_addr) {
@@ -133,6 +135,129 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 	for (uint32_t i = 0; i < section_len; i++) {
 		st8(guest_addr + i, buf[section_off + i]);
 	}
+	return 0;
+}
+
+/* Unpack a PEF pattern-compressed section (kind 2).
+   `packed` points to the compressed data of `packed_len` bytes.
+   `out` receives `out_size` bytes of expanded data.
+   Returns 0 on success, -1 on malformed input.
+   Reference: Classetta macrt/pef.py::unpack_pattern */
+static int pef_unpack_pattern(const uint8_t *packed, uint32_t packed_len,
+	uint8_t *out, uint32_t out_size) {
+	uint32_t pos = 0;
+	uint32_t out_pos = 0;
+
+	while (pos < packed_len) {
+		uint8_t op = packed[pos++];
+		uint32_t kind = op >> 5;
+		uint32_t amount = op & 31;
+
+		if (amount == 0) {
+			/* Read a 7-bit chunked count (high bit set on all but last byte). */
+			amount = 0;
+			for (int i = 0; i < 5; i++) {
+				if (pos >= packed_len) return -1;
+				uint8_t v = packed[pos++];
+				amount = (amount << 7) | (v & 0x7F);
+				if (!(v & 0x80)) break;
+			}
+		}
+
+		switch (kind) {
+		case 0: /* Zero run */
+			if (out_pos + amount > out_size) return -1;
+			for (uint32_t i = 0; i < amount; i++) out[out_pos++] = 0;
+			break;
+		case 1: /* Literal bytes */
+			if (pos + amount > packed_len) return -1;
+			if (out_pos + amount > out_size) return -1;
+			for (uint32_t i = 0; i < amount; i++) out[out_pos++] = packed[pos++];
+			break;
+		case 2: /* Repeat block (count+1 times) */
+			if (pos >= packed_len) return -1;
+			{
+				uint32_t times = 0;
+				for (int i = 0; i < 5; i++) {
+					if (pos >= packed_len) return -1;
+					uint8_t v = packed[pos++];
+					times = (times << 7) | (v & 0x7F);
+					if (!(v & 0x80)) break;
+				}
+				if (pos + amount > packed_len) return -1;
+				uint32_t block_len = amount;
+				for (uint32_t t = 0; t <= times; t++) {
+					if (out_pos + block_len > out_size) return -1;
+					for (uint32_t i = 0; i < block_len; i++)
+						out[out_pos++] = packed[pos + i];
+				}
+				pos += block_len;
+			}
+			break;
+		case 3: /* Interleave common block with custom blocks */
+			if (pos >= packed_len) return -1;
+			{
+				uint32_t custom = 0, times = 0;
+				for (int i = 0; i < 5; i++) {
+					if (pos >= packed_len) return -1;
+					uint8_t v = packed[pos++];
+					custom = (custom << 7) | (v & 0x7F);
+					if (!(v & 0x80)) break;
+				}
+				for (int i = 0; i < 5; i++) {
+					if (pos >= packed_len) return -1;
+					uint8_t v = packed[pos++];
+					times = (times << 7) | (v & 0x7F);
+					if (!(v & 0x80)) break;
+				}
+				uint8_t common[256];
+				if (amount > sizeof(common)) return -1;
+				if (pos + amount > packed_len) return -1;
+				for (uint32_t i = 0; i < amount; i++) common[i] = packed[pos++];
+				for (uint32_t t = 0; t <= times; t++) {
+					if (out_pos + amount > out_size) return -1;
+					for (uint32_t i = 0; i < amount; i++) out[out_pos++] = common[i];
+					if (t < times) {
+						if (pos + custom > packed_len) return -1;
+						if (out_pos + custom > out_size) return -1;
+						for (uint32_t i = 0; i < custom; i++) out[out_pos++] = packed[pos++];
+					}
+				}
+			}
+			break;
+		case 4: /* Interleave zeros with custom blocks */
+			if (pos >= packed_len) return -1;
+			{
+				uint32_t custom = 0, times = 0;
+				for (int i = 0; i < 5; i++) {
+					if (pos >= packed_len) return -1;
+					uint8_t v = packed[pos++];
+					custom = (custom << 7) | (v & 0x7F);
+					if (!(v & 0x80)) break;
+				}
+				for (int i = 0; i < 5; i++) {
+					if (pos >= packed_len) return -1;
+					uint8_t v = packed[pos++];
+					times = (times << 7) | (v & 0x7F);
+					if (!(v & 0x80)) break;
+				}
+				for (uint32_t t = 0; t <= times; t++) {
+					if (out_pos + amount > out_size) return -1;
+					for (uint32_t i = 0; i < amount; i++) out[out_pos++] = 0;
+					if (t < times) {
+						if (pos + custom > packed_len) return -1;
+						if (out_pos + custom > out_size) return -1;
+						for (uint32_t i = 0; i < custom; i++) out[out_pos++] = packed[pos++];
+					}
+				}
+			}
+			break;
+		default:
+			return -1;
+		}
+	}
+
+	if (out_pos != out_size) return -1;
 	return 0;
 }
 
@@ -594,8 +719,10 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 
 /* Load a PEF container into guest memory.
    All instantiated sections are laid out contiguously from `guest_addr`,
-   honoring alignment.  Code sections (kind 0) and data sections (kind 1)
-   are loaded; other sections (loader, debug, pattern) are skipped.
+   honoring alignment.  Code sections (kind 0), data sections (kind 1),
+   and pattern-compressed sections (kind 2) are loaded; other sections
+   (loader, debug, constant, executable data) are skipped.
+   Pattern data is decompressed from the packed container form.
    After loading, imported symbols are bound and the PEF relocation
    program is applied to all sections.
    Returns 0 on success, sets *entry_point to the code entry address
@@ -656,14 +783,48 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 				sec_off + i * PEF_SECTION_ENTRY_SIZE, &sec) != 0)
 			continue;
 
-		/* Only instantiate code and data sections. */
+		/* Only instantiate code, data, and pattern sections. */
 		if (sec.section_kind != PEF_SECTION_KIND_CODE &&
-		    sec.section_kind != PEF_SECTION_KIND_DATA) continue;
+		    sec.section_kind != PEF_SECTION_KIND_DATA &&
+		    sec.section_kind != PEF_SECTION_KIND_PATTERN_DATA) continue;
 
 		/* Honor alignment (min 16 bytes). */
 		uint32_t align = sec.alignment > 0 ? (1u << sec.alignment) : 16u;
 		if (align < 16u) align = 16u;
 		cursor = (cursor + align - 1u) & ~(align - 1u);
+
+		if (sec.section_kind == PEF_SECTION_KIND_PATTERN_DATA) {
+			/* Pattern-compressed section: decompress packed data into
+			   guest memory.  packed_size bytes in container expand to
+			   unpacked_size bytes in memory. */
+			uint32_t image_size = sec.total_size ? sec.total_size : sec.unpacked_size;
+			if (!mem_mapped(cursor, image_size)) {
+				if (mem_alloc(cursor, image_size, MEM_FIXED) != cursor) {
+					free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
+					return -1;
+				}
+			}
+			if (sec.packed_size > 0) {
+				if (pef_unpack_pattern(buf + sec.container_offset, sec.packed_size,
+						(uint8_t *)(uintptr_t)(g_mem + cursor),
+						image_size) != 0) {
+					free(sec_load_addrs); free(sec_default_addrs); free(sec_sizes);
+					return -1;
+				}
+			} else {
+				for (uint32_t j = 0; j < image_size; j++) st8(cursor + j, 0);
+			}
+			/* Record per-section info for relocation. */
+			sec_load_addrs[i] = cursor;
+			sec_default_addrs[i] = sec.default_address;
+			sec_sizes[i] = image_size;
+			if (!have_data) {
+				first_data_addr = cursor;
+				have_data = 1;
+			}
+			cursor += image_size;
+			continue;
+		}
 
 		if (sec.packed_size > 0) {
 			if (classic_pef_load_section(buf, len,
