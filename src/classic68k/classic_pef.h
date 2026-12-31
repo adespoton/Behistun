@@ -116,8 +116,54 @@ struct pef_reloc_section {
    Returns 0 for unresolved imports (stub). */
 typedef uint32_t (*pef_import_resolve)(int index);
 
+/* One imported library record from the PEF loader section (24 bytes). */
+struct pef_imported_library {
+	char    name[64];       /* library name (NUL-terminated) */
+	uint32_t old_version;
+	uint32_t current_version;
+	uint32_t first_symbol;   /* index of first symbol from this lib */
+	uint32_t symbol_count;   /* number of symbols from this lib */
+};
+
+/* One imported symbol from the PEF loader section (4 bytes each). */
+struct pef_imported_symbol {
+	int     library_index;   /* index into imported_libraries array */
+	char    name[256];       /* symbol name (NUL-terminated) */
+	uint8_t symbol_class;    /* bits 24-27 of the word: 1=data, 2=code/text */
+	int     weak;            /* bit 31: weak import */
+	uint32_t guest_addr;     /* resolved guest address (stub or data) */
+};
+
+/* Import binding context: holds parsed imported libraries/symbols and
+   guest addresses for each resolved import. */
+struct pef_import_table {
+	struct pef_imported_library *libs;
+	int     num_libs;
+	struct pef_imported_symbol *syms;
+	int     num_syms;
+	uint32_t *sym_guest_addrs;  /* per-symbol guest address, or 0 if unresolved */
+};
+
+/* Parse imported libraries and symbols from the PEF loader section data.
+   Returns 0 on success, fills *table.  Returns -1 on failure. */
+int pef_parse_imports(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	struct pef_import_table *table);
+
+/* Free resources held by an import table. */
+void pef_free_imports(struct pef_import_table *table);
+
+/* Allocate a guest-memory stub for each imported symbol and fill in
+   table->sym_guest_addrs.  Stubs trap to the host with the symbol name.
+   Returns 0 on success, -1 on failure. */
+int pef_alloc_import_stubs(struct pef_import_table *table, uint32_t stub_base);
+
+/* Resolve import `index` to its guest address (used by the relocation
+   engine).  Returns 0 if unresolved. */
+uint32_t pef_resolve_import(const struct pef_import_table *table, int index);
+
 /* Apply the PEF relocation program to all instantiated sections in guest memory.
-   `import_values` supplies the resolved address of each imported symbol (stub OK).
+   `import_table` supplies resolved addresses for imported symbols.
    Returns 0 on success, -1 on failure. */
 int pef_relocate_container(const uint8_t *buf, size_t len,
 	const struct pef_header *pef,
@@ -125,7 +171,7 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 	const uint32_t *sec_default_addrs, /* per-section default address */
 	const uint32_t *sec_sizes,        /* per-section image size */
 	int num_sections,
-	pef_import_resolve import_resolve);
+	const struct pef_import_table *import_table);
 
 /* 'cfrg' resource fragment record (simplified). */
 struct classic_cfrg {

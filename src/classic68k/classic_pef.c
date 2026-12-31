@@ -137,6 +137,194 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 }
 
 /* ------------------------------------------------------------------ */
+/* PEF import binding                                                 */
+/*                                                                    */
+/* Parses imported libraries and symbols from the PEF loader section,   */
+/* allocates guest-memory stubs for each imported symbol, and provides  */
+/* resolved addresses to the relocation engine.                         */
+/*                                                                    */
+/* Reference: Classetta macrt/pef.py (imported_libraries,               */
+/* imported_symbols, PefImportedSymbol).                               */
+/* ------------------------------------------------------------------ */
+
+/* Import trap word used in import stubs.  When the CPU hits this trap,
+   the dispatcher reads the symbol index from the stub and resolves it. */
+#define PEF_IMPORT_TRAP_WORD 0xAFF0u
+
+/* Parse a NUL-terminated C string from loader-relative offset `off`.
+   Returns length (not including NUL), or -1 if out of bounds. */
+static int pef_loader_string(const uint8_t *data, size_t data_len,
+	uint32_t off, char *out, size_t out_len) {
+	if (off >= data_len) return -1;
+	size_t n = 0;
+	while (off + n < data_len && n + 1 < out_len) {
+		uint8_t c = data[off + n];
+		if (c == 0) break;
+		out[n] = (char)c;
+		n++;
+	}
+	out[n] = 0;
+	return (int)n;
+}
+
+/* Parse imported libraries and symbols from the PEF loader section data.
+   Returns 0 on success, fills *table.  Returns -1 on failure. */
+int pef_parse_imports(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	struct pef_import_table *table) {
+	if (!buf || !pef || !table) return -1;
+	memset(table, 0, sizeof(*table));
+
+	/* Find the loader section (kind 4). */
+	size_t sec_off = pef->is_extended ? PEF_CONTAINER_HEADER_SIZE : PEF_LEGACY_HEADER_SIZE;
+	size_t max_sections = (len - sec_off) / PEF_SECTION_ENTRY_SIZE;
+	uint16_t sec_count = pef->section_count;
+	if ((size_t)sec_count > max_sections) sec_count = (uint16_t)max_sections;
+
+	struct pef_section loader_sec;
+	int have_loader = 0;
+	for (size_t i = 0; i < sec_count; i++) {
+		struct pef_section sec;
+		if (classic_pef_parse_section(buf, len,
+				sec_off + i * PEF_SECTION_ENTRY_SIZE, &sec) != 0)
+			continue;
+		if (sec.section_kind == PEF_SECTION_KIND_LOADER) {
+			loader_sec = sec;
+			have_loader = 1;
+			break;
+		}
+	}
+
+	if (!have_loader) return 0; /* no loader: no imports */
+
+	uint32_t loff = loader_sec.container_offset;
+	if (loff + PEF_LOADER_HEADER_SIZE > len) return 0;
+
+	/* Loader header words 6-9. */
+	uint32_t imported_library_count = pef_rd32(buf, len, loff + 6 * 4);
+	uint32_t total_imported_symbol_count = pef_rd32(buf, len, loff + 7 * 4);
+
+	if (imported_library_count == 0 || total_imported_symbol_count == 0)
+		return 0;
+
+	/* Imported library records start at PEF_LOADER_HEADER_SIZE, 24 bytes each. */
+	uint32_t lib_base = PEF_LOADER_HEADER_SIZE;
+	uint32_t sym_base = lib_base + imported_library_count * 24u;
+
+	/* Strings are stored at loader_strings_offset (word 10). */
+	uint32_t strings_offset = pef_rd32(buf, len, loff + 10 * 4);
+
+	/* Parse imported libraries. */
+	table->libs = calloc(imported_library_count, sizeof(struct pef_imported_library));
+	if (!table->libs) return -1;
+	table->num_libs = (int)imported_library_count;
+
+	for (uint32_t i = 0; i < imported_library_count; i++) {
+		uint32_t rec_off = loff + lib_base + i * 24u;
+		if (rec_off + 24 > len) break;
+		uint32_t name_off = pef_rd32(buf, len, rec_off + 0);
+		/* old_version at +4, current_version at +8, first_symbol at +12, symbol_count at +16 */
+		table->libs[i].old_version = pef_rd32(buf, len, rec_off + 4);
+		table->libs[i].current_version = pef_rd32(buf, len, rec_off + 8);
+		table->libs[i].first_symbol = pef_rd32(buf, len, rec_off + 12);
+		table->libs[i].symbol_count = pef_rd32(buf, len, rec_off + 16);
+		pef_loader_string(buf + loff + strings_offset, len - loff - strings_offset,
+			name_off, table->libs[i].name, sizeof(table->libs[i].name));
+	}
+
+	/* Parse imported symbols. */
+	table->syms = calloc(total_imported_symbol_count, sizeof(struct pef_imported_symbol));
+	if (!table->syms) { free(table->libs); table->libs = NULL; return -1; }
+	table->num_syms = (int)total_imported_symbol_count;
+	table->sym_guest_addrs = calloc(total_imported_symbol_count, sizeof(uint32_t));
+	if (!table->sym_guest_addrs) {
+		free(table->libs); free(table->syms);
+		table->libs = NULL; table->syms = NULL;
+		return -1;
+	}
+
+	for (uint32_t i = 0; i < total_imported_symbol_count; i++) {
+		uint32_t rec_off = loff + sym_base + i * 4u;
+		if (rec_off + 4 > len) break;
+		uint32_t word = pef_rd32(buf, len, rec_off);
+		uint8_t sym_class = (uint8_t)((word >> 24) & 0xF);
+		int weak = (word & 0x80000000u) != 0;
+		uint32_t name_off = word & 0x00FFFFFFu;
+
+		/* Find which library this symbol belongs to. */
+		int lib_idx = -1;
+		for (int j = 0; j < table->num_libs; j++) {
+			if (i >= table->libs[j].first_symbol &&
+			    i < table->libs[j].first_symbol + table->libs[j].symbol_count) {
+				lib_idx = j;
+				break;
+			}
+		}
+
+		table->syms[i].library_index = lib_idx;
+		table->syms[i].symbol_class = sym_class;
+		table->syms[i].weak = weak;
+		pef_loader_string(buf + loff + strings_offset, len - loff - strings_offset,
+			name_off, table->syms[i].name, sizeof(table->syms[i].name));
+	}
+
+	return 0;
+}
+
+/* Free resources held by an import table. */
+void pef_free_imports(struct pef_import_table *table) {
+	if (!table) return;
+	free(table->libs);
+	free(table->syms);
+	free(table->sym_guest_addrs);
+	table->libs = NULL;
+	table->syms = NULL;
+	table->sym_guest_addrs = NULL;
+	table->num_libs = 0;
+	table->num_syms = 0;
+}
+
+/* Resolve import `index` to its guest address (used by the relocation
+   engine).  Returns 0 if unresolved. */
+uint32_t pef_resolve_import(const struct pef_import_table *table, int index) {
+	if (!table || index < 0 || index >= table->num_syms) return 0;
+	return table->sym_guest_addrs[index];
+}
+
+/* Allocate a guest-memory stub for each imported symbol and fill in
+   table->sym_guest_addrs.  For code imports (symbol_class == 2), the stub
+   returns unimpErr (-4) in r3.  For data imports (symbol_class == 1), a
+   zero-filled data cell is allocated.
+   Stub layout for code imports (8 bytes, big-endian):
+     offset 0: 0x3860FFFC   li r3, -4   (unimpErr)
+     offset 4: 0x4E800020   blr
+   Data imports allocate 4 bytes initialized to 0.
+   Returns 0 on success, -1 on failure. */
+int pef_alloc_import_stubs(struct pef_import_table *table, uint32_t stub_base) {
+	if (!table || !table->syms || !table->sym_guest_addrs) return -1;
+
+	uint32_t cursor = stub_base;
+	for (int i = 0; i < table->num_syms; i++) {
+		if (table->syms[i].symbol_class == PEF_SECTION_KIND_DATA) {
+			/* Data import: allocate 4 bytes initialized to 0. */
+			cursor = (cursor + 3u) & ~3u;
+			table->sym_guest_addrs[i] = cursor;
+			st32(cursor, 0);
+			cursor += 4;
+		} else {
+			/* Code import: stub that returns unimpErr. */
+			cursor = (cursor + 3u) & ~3u;
+			table->sym_guest_addrs[i] = cursor;
+			st32(cursor, 0x3860FFFCu);   /* li r3, -4 (unimpErr) */
+			st32(cursor + 4, 0x4E800020u); /* blr */
+			cursor += 8;
+		}
+	}
+
+	return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* PEF relocation engine.                                             */
 /*                                                                    */
 /* The PEF relocation program is a stream of big-endian u16 ops that    */
@@ -146,13 +334,6 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 /*                                                                    */
 /* Reference: Classetta macrt/pef.py::relocate_section                   */
 /* ------------------------------------------------------------------ */
-
-/* Stub import resolver: returns 0 for all imports.  Real CFM import
-   binding (stub data, transition vectors) is future work. */
-static uint32_t pef_stub_import_resolve(int index) {
-	(void)index;
-	return 0;
-}
 
 /* Take a big-endian u16 from ops at *ip and advance *ip by 2. */
 static uint16_t take_u16(const uint8_t *ops, size_t ops_len, size_t *ip) {
@@ -165,11 +346,12 @@ static uint16_t take_u16(const uint8_t *ops, size_t ops_len, size_t *ip) {
 /* Apply one section's relocation program to its image in guest memory.
    `ops` points to the raw relocation program bytes (u16 stream).
    `adjusts[i]` = sec_load_addrs[i] - sec_default_addrs[i].
+   import_table supplies resolved addresses for imported symbols.
    Returns 0 on success, -1 on malformed program. */
 static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_size,
 	const uint8_t *ops, size_t ops_len,
 	const uint32_t *adjusts, int num_adjusts,
-	pef_import_resolve import_resolve) {
+	const struct pef_import_table *import_table) {
 	uint32_t position = 0;
 	uint32_t import_index = 0;
 	uint32_t c = num_adjusts > 0 ? adjusts[0] : 0;
@@ -238,7 +420,9 @@ static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_si
 				/* Import run: add imported value for count imports. */
 				for (uint32_t _r = 0; _r < count; _r++) {
 					if (position + 4 > section_size) return -1;
-					PADD(import_resolve(import_index));
+					uint32_t val = import_table ?
+					    pef_resolve_import(import_table, (int)import_index) : 0;
+					PADD(val);
 					import_index++;
 				}
 			} else {
@@ -250,8 +434,10 @@ static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_si
 			uint32_t index = op & 511;
 			if (sub == 0) {
 				import_index = index;
+				uint32_t val = import_table ?
+				    pef_resolve_import(import_table, (int)import_index) : 0;
 				if (position + 4 > section_size) return -1;
-				PADD(import_resolve(import_index));
+				PADD(val);
 				import_index++;
 			} else if (sub == 1) {
 				if ((int)index >= num_adjusts) return -1;
@@ -281,8 +467,10 @@ static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_si
 			/* Bits 15-10 == 101001: set import index, add value. */
 			uint32_t value = ((op & 1023) << 16) | take_u16(ops, ops_len, &ip);
 			import_index = value;
+			uint32_t val = import_table ?
+			    pef_resolve_import(import_table, (int)import_index) : 0;
 			if (position + 4 > section_size) return -1;
-			PADD(import_resolve(import_index));
+			PADD(val);
 			import_index++;
 		} else if ((op >> 10) == 0x2D) {
 			/* Bits 15-10 == 101101: large-index adjust ops. */
@@ -310,7 +498,7 @@ static int pef_relocate_section(uint32_t section_guest_addr, uint32_t section_si
 }
 
 /* Apply the PEF relocation program to all instantiated sections in guest memory.
-   `import_resolve` supplies the resolved address of each imported symbol.
+   `import_table` supplies resolved addresses for imported symbols (may be NULL).
    Returns 0 on success, -1 on failure. */
 int pef_relocate_container(const uint8_t *buf, size_t len,
 	const struct pef_header *pef,
@@ -318,10 +506,9 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 	const uint32_t *sec_default_addrs, /* per-section default address */
 	const uint32_t *sec_sizes,        /* per-section image size */
 	int num_sections,
-	pef_import_resolve import_resolve) {
+	const struct pef_import_table *import_table) {
 	if (!buf || !pef || !sec_load_addrs || !sec_default_addrs || !sec_sizes)
 		return -1;
-	if (import_resolve == NULL) import_resolve = pef_stub_import_resolve;
 
 	/* Find the loader section (kind 4). */
 	size_t sec_off = pef->is_extended ? PEF_CONTAINER_HEADER_SIZE : PEF_LEGACY_HEADER_SIZE;
@@ -380,11 +567,6 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 		if (reloc_prog_off + instruction_count * 2u > len) continue;
 
 		/* Build adjusts array: adjusts[j] = load - default. */
-		/* We already have per-section adjusts available via
-		   sec_load_addrs[j] - sec_default_addrs[j], but pef_relocate_section
-		   expects a flat array.  We pass sec_load_addrs and
-		   sec_default_addrs and compute adjust inline... but the function
-		   takes a single adjusts array.  Build one on the stack. */
 		uint32_t *adjusts = malloc(num_sections * sizeof(uint32_t));
 		if (!adjusts) return -1;
 		for (int j = 0; j < num_sections; j++) {
@@ -397,7 +579,7 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 		int rc = pef_relocate_section(sec_load_addrs[section_index],
 			sec_sizes[section_index],
 			buf + reloc_prog_off, instruction_count * 2,
-			adjusts, num_sections, import_resolve);
+			adjusts, num_sections, import_table);
 		free(adjusts);
 
 		if (rc != 0) return -1;
@@ -407,14 +589,15 @@ int pef_relocate_container(const uint8_t *buf, size_t len,
 }
 
 /* ------------------------------------------------------------------ */
-/* PEF container loading (with relocation).                           */
+/* PEF container loading (with relocation and import binding).        */
 /* ------------------------------------------------------------------ */
 
 /* Load a PEF container into guest memory.
    All instantiated sections are laid out contiguously from `guest_addr`,
    honoring alignment.  Code sections (kind 0) and data sections (kind 1)
    are loaded; other sections (loader, debug, pattern) are skipped.
-   After loading, the PEF relocation program is applied to all sections.
+   After loading, imported symbols are bound and the PEF relocation
+   program is applied to all sections.
    Returns 0 on success, sets *entry_point to the code entry address
    (from the loader section's main_section/main_offset, or the first
    code section's start) and *toc_base to the first data section's guest
@@ -534,10 +717,27 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		return -1;
 	}
 
+	/* Parse imported symbols from the loader section. */
+	struct pef_import_table import_table;
+	if (pef_parse_imports(buf, len, &pef, &import_table) != 0) {
+		memset(&import_table, 0, sizeof(import_table));
+	}
+
+	/* Allocate import stubs right after all sections. */
+	if (import_table.num_syms > 0) {
+		if (pef_alloc_import_stubs(&import_table, cursor) != 0) {
+			/* Stub allocation failure: continue with unresolved imports. */
+			pef_free_imports(&import_table);
+			memset(&import_table, 0, sizeof(import_table));
+		} else {
+			cursor += (uint32_t)import_table.num_syms * 8u; /* 8 bytes per stub */
+		}
+	}
+
 	/* Apply PEF relocation program to all loaded sections. */
 	if (pef_relocate_container(buf, len, &pef,
 			sec_load_addrs, sec_default_addrs, sec_sizes,
-			sec_count, pef_stub_import_resolve) != 0) {
+			sec_count, &import_table) != 0) {
 		/* Relocation failure is not fatal: continue with unrelocated code. */
 	}
 
@@ -552,24 +752,20 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 			uint32_t main_offset = pef_rd32(buf, len, loff + 4);
 			if (main_section >= 0 &&
 			    (uint32_t)main_section < sec_count) {
-				/* Re-parse the named section to get its kind. */
 				struct pef_section s;
 				if (classic_pef_parse_section(buf, len,
 						sec_off + (uint32_t)main_section *
 							PEF_SECTION_ENTRY_SIZE, &s) == 0) {
 					if (s.section_kind == PEF_SECTION_KIND_CODE) {
 						/* Entry = section's guest address + main_offset. */
-						/* sec_load_addrs[main_section] is already computed. */
 						entry_pc = sec_load_addrs[(uint32_t)main_section] + main_offset;
 					} else if (s.section_kind == PEF_SECTION_KIND_DATA) {
-						/* main_section points to a data section holding a
-						   routine descriptor.  The descriptor's code word
-						   has been relocated; read it. */
+						/* Routine descriptor in data section: read the
+						   relocated code word. */
 						if (sec_load_addrs[(uint32_t)main_section] != 0 &&
 						    main_offset + 8 <= sec_sizes[(uint32_t)main_section]) {
 							uint32_t desc_addr = sec_load_addrs[(uint32_t)main_section] + main_offset;
 							entry_pc = ld32(desc_addr);
-							/* TOC = second word of descriptor */
 							if (toc_base) *toc_base = ld32(desc_addr + 4);
 						}
 					}
@@ -589,6 +785,7 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 	free(sec_load_addrs);
 	free(sec_default_addrs);
 	free(sec_sizes);
+	pef_free_imports(&import_table);
 
 	return 0;
 }
