@@ -62,7 +62,7 @@ int classic_cfrg_parse(const uint8_t *buf, size_t len,
 /* Parse a PEF header from `buf`. */
 int classic_pef_parse_header(const uint8_t *buf, size_t len,
 	struct pef_header *pef) {
-	if (!buf || !pef || len < 64) return -1;
+	if (!buf || !pef || len < 44) return -1;
 	memset(pef, 0, sizeof(*pef));
 
 	pef->magic = pef_rd32(buf, len, 0);
@@ -132,8 +132,8 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 			data_addr) != 0) return -1;
 	}
 
-	/* The entry point is typically at the start of the loader section,
-	   or at guest_addr for a simple PEF.  For now use guest_addr. */
+	/* The entry point is at the start of the loaded code section
+	   (guest load address). */
 	*entry_point = guest_addr;
 	return 0;
 }

@@ -141,29 +141,33 @@ int classicppc_recognise_app(struct classicppc_app *app, const char *path, FILE 
 	if (dfd >= 0) {
 		uint8_t hdr[4];
 		ssize_t rd = read(dfd, hdr, 4);
+		off_t dsize = lseek(dfd, 0, SEEK_END);
 		close(dfd);
 		if (rd == 4 && hdr[0] == 0x4A && hdr[1] == 0x6F &&
 		    hdr[2] == 0x79 && hdr[3] == 0x21) {
-			off_t dsize = lseek(dfd, 0, SEEK_END);
 			if (dsize > 0 && dsize < (1u << 24)) {
 				uint8_t *dbuf = malloc(dsize);
 				if (dbuf) {
-					lseek(dfd, 0, SEEK_SET);
-					ssize_t drd = read(dfd, dbuf, dsize);
-					if (drd > 0 && (size_t)drd == dsize) {
-						app->path = path;
-						app->pef_buf = dbuf;
-						app->pef_len = dsize;
-						app->pef_at = 0x00200000u;
-						app->pef_entry = 0x00200000u;
-						app->is_24bit = 0;
-						app->fork_buf = NULL;
-						app->fork_len = 0;
-						app->fork_at = 0;
-						free(buf);
-						return 0;
+					int dfd2 = open(path, O_RDONLY);
+					if (dfd2 >= 0) {
+						lseek(dfd2, 0, SEEK_SET);
+						ssize_t drd = read(dfd2, dbuf, dsize);
+						close(dfd2);
+						if (drd > 0 && (size_t)drd == dsize) {
+							app->path = path;
+							app->pef_buf = dbuf;
+							app->pef_len = dsize;
+							app->pef_at = 0x00200000u;
+							app->pef_entry = 0x00200000u;
+							app->is_24bit = 0;
+							app->fork_buf = NULL;
+							app->fork_len = 0;
+							app->fork_at = 0;
+							free(buf);
+							return 0;
+						}
+						free(dbuf);
 					}
-					free(dbuf);
 				}
 			}
 		}

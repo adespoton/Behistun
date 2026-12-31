@@ -65,7 +65,8 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 	l->app.pef_buf = app->pef_buf;
 
 	/* Load the trap registry so trap dispatch can look up trap words. */
-	if (classicppc_trap_load("traps.tsv") != 0) {
+	if (classicppc_trap_load("build/traps.tsv") != 0 &&
+	    classicppc_trap_load("traps.tsv") != 0) {
 		fprintf(err, "classicppc: %s: cannot load trap registry\n",
 			app->path);
 		return CLASSICPPC_ERR_FAILURE;

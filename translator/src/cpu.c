@@ -654,9 +654,9 @@ static int cpu_step1(cpu_t *c, u32 insn, u32 npc, u32 op) {
     u32 ea, r;
     if (g_trace >= 3) fprintf(stderr, "%08x: %08x\n", c->pc, insn);
     /* A-line trap (0xAxxx): bits 28-31 = 1010.  Stop and let the host
-       dispatch the trap. */
+       dispatch the trap.  The trap word is the upper 16 bits. */
     if ((insn >> 28) == 0xA) {
-        c->trap_word = insn & 0xFFFFu;
+        c->trap_word = insn >> 16;
         c->stop = 1;
         return 0;
     }
