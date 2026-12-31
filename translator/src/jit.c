@@ -423,6 +423,7 @@ static void emit_bc(em_t *e, u32 insn, u32 pc, int kind) {   /* kind 0 bc, 1 bcl
     }
     /* taken */
     if (kind != 0) E(e, 0x121E7400u | (W5 << 5) | W5);   /* and w5, w5, #~3 */
+    if (kind == 2) nt[nnt++] = cbz_here(e, W5, 0);   /* if CTR==0, fall through instead of branching to 0 */
     if (lk && return_stack_on() && dlink_on() && kind != 1 && !(kind == 0 && target == pc + 4))
         exit_call(e, target, pc + 4, kind == 2);    /* a call (not "bcl 20,31,$+4", the PIC idiom) */
     else if (kind == 0) exit_to(e, target);

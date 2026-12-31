@@ -603,7 +603,13 @@ static int op19(cpu_t *c, u32 insn, u32 *npc) {
         if (xo == 16 && !(bo & 4)) { c->ctr--; ctr_ok = (c->ctr != 0) ^ ((bo >> 1) & 1); }
         cond_ok = (bo & 16) || (get_crbit(c, (int)bi) == ((bo >> 3) & 1));
         if (insn & 1) c->lr = c->pc + 4;
-        if (ctr_ok && cond_ok) *npc = target;
+        /* Guard against branch to address 0: when the target register
+           (LR for bclr, CTR for bcctr) is 0, fall through instead of
+           branching to page zero. */
+        if ((xo == 16 && c->lr == 0) || (xo == 528 && c->ctr == 0)) {
+            *npc = c->pc + 4;
+        } else if (ctr_ok && cond_ok) {
+        }
         return 0; }
     case 0: set_crf(c, (insn >> 23) & 7, (c->cr >> (28 - 4 * ((insn >> 18) & 7))) & 0xf); return 0;   /* mcrf */
     case 257: set_crbit(c, (int)bt, get_crbit(c, (int)ba) & get_crbit(c, (int)bb)); return 0;        /* crand */
@@ -651,6 +657,12 @@ int cpu_step(cpu_t *c) {
     }
 }
 static int cpu_step1(cpu_t *c, u32 insn, u32 npc, u32 op) {
+    if (op == 19) {
+        u32 xo = (insn >> 1) & 0x3ff;
+        if (xo == 528 || xo == 16) {
+            fprintf(stderr, "[BC] pc=0x%08x insn=0x%08x xo=%u ctr=%u lr=%u\n", c->pc, insn, xo, c->ctr, c->lr);
+        }
+    }
     u32 ea, r;
     if (g_trace >= 3) fprintf(stderr, "%08x: %08x\n", c->pc, insn);
     /* A-line trap (0xAxxx): bits 28-31 = 1010.  Stop and let the host
