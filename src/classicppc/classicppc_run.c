@@ -78,18 +78,16 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 		return CLASSICPPC_ERR_FAILURE;
 	}
 
-	/* For cfrg-based apps, pef_at holds cfrg.data_offset (offset of the
-	   PEF container within the data fork). Adjust the buffer pointer
-	   and length so classic_pef_load() reads from the right place. */
+	/* The PEF container starts at offset 0 of pef_buf (the data fork).
+	   pef_at is a guest load address for standalone PEF files, or a
+	   cfrg.data_offset hint for CFM apps — either way, the PEF magic
+	   ("Joy!peffpwpc") is at offset 0 of pef_buf. */
 	uint8_t *pef_buf = app->pef_buf;
 	uint32_t pef_len = app->pef_len;
-	if (app->pef_at > 0 && app->pef_at < app->pef_len) {
-		pef_buf += app->pef_at;
-		pef_len -= app->pef_at;
-	}
 
 	/* Default PEF load address: 0x00200000 (classic Mac CODE 0 address). */
 	uint32_t pef_load_addr = 0x00200000u;
+	uint32_t toc_base = 0;   /* RTOC from PEF data section */
 	if (!mem_mapped(pef_load_addr, pef_len)) {
 		if (mem_alloc(pef_load_addr, pef_len, MEM_FIXED) != pef_load_addr) {
 			fprintf(err, "classicppc: %s: cannot map PEF load address\n",
@@ -98,7 +96,7 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 		}
 	}
 	if (classic_pef_load(pef_buf, pef_len,
-		pef_load_addr, &app->pef_entry) != 0) {
+		pef_load_addr, &app->pef_entry, &toc_base) != 0) {
 		fprintf(err, "classicppc: %s: cannot load PEF container\n",
 			app->path);
 		return CLASSICPPC_ERR_FAILURE;
@@ -113,6 +111,9 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 			app->path);
 		return CLASSICPPC_ERR_FAILURE;
 	}
+
+	/* Override RTOC (TOC base) from PEF data section if available. */
+	if (toc_base != 0) l->mem.toc = toc_base;
 
 	/* Store PEF info for reference. */
 	l->app.pef_at = pef_load_addr;
@@ -204,8 +205,8 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 	l->cpu->gpr[1] = classicppc_initial_sp(&l->mem);
 	/* Set A5 (PPC uses r4 for A5 conventionally). */
 	l->cpu->gpr[4] = classicppc_initial_a5(&l->mem);
-	/* Set RTOC (r2) to A5 (PPC convention). */
-	l->cpu->gpr[2] = l->cpu->gpr[4];
+	/* Set RTOC (r2) to PEF TOC base (data section). */
+	l->cpu->gpr[2] = l->mem.toc;
 	/* Set A4 to A5; many PPC apps use r4 as a base register at startup. */
 	l->cpu->gpr[3] = l->cpu->gpr[4];
 

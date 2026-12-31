@@ -49,7 +49,7 @@ int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
 			}
 		}
 		if (classic_pef_load(app->pef_buf, app->pef_len,
-			pef_load_addr, &app->pef_entry) != 0) {
+			pef_load_addr, &app->pef_entry, NULL) != 0) {
 			fprintf(err, "LaunchCFMApp: %s: cannot load PEF container\n",
 				app->path);
 			return CLASSIC_ERR_FAILURE;

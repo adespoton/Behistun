@@ -27,31 +27,81 @@
 extern "C" {
 #endif
 
-/* PEF magic number: "Joy!" (0x4A6F7921 big-endian). */
+/* PEF magic number: "Joy!" (0x4A6F7921 big-endian), followed by
+   "peff" (architecture) and "pwpc" (subarchitecture). */
 #define PEF_MAGIC 0x4A6F7921u
+#define PEF_ARCH_PPC 0x70656666u     /* "peff" */
+#define PEF_SUBARCH_PPC_CLASSIC 0x70777063u  /* "pwpc" */
 
-/* PEF header (first 64 bytes are fixed). */
+/* PEF container header: 40 bytes (extended) or 44 bytes (legacy).
+   Extended format:
+     offset 0:   magic     "Joy!"           (4 bytes)
+     offset 4:   architecture "peff"        (4 bytes)
+     offset 8:   subarch   "pwpc"           (4 bytes)
+     offset 12:  format_version             (uint32)
+     offset 16:  date_time_stamp            (uint32)
+     offset 20:  old_def_version            (uint32)
+     offset 24:  old_imp_version            (uint32)
+     offset 28:  current_version            (uint32)
+     offset 32:  section_count              (uint16)
+     offset 34:  instantiated_section_count (uint16)
+     offset 36:  reserved                   (uint32)
+   Legacy format (original PEF):
+     offset 0:   magic     "Joy!"           (4 bytes)
+     offset 4:   version                       (uint16)
+     offset 6:   flags                         (uint16)
+     offset 8:   reserved1                     (uint32)
+     offset 12:  loader_section_offset         (uint32)
+     offset 16:  loader_section_length         (uint32)
+     offset 20:  stub_section_offset           (uint32)
+     offset 24:  stub_section_length           (uint32)
+     offset 28:  data_section_offset           (uint32)
+     offset 32:  data_section_length           (uint32)
+     offset 36:  section_count                 (uint32)
+     offset 40:  section_offset                (uint32)
+   Section table starts at offset 40 (extended) or 44 (legacy), 28 bytes per entry. */
 struct pef_header {
 	uint32_t magic;            /* 0x4A6F7921 ("Joy!") */
-	uint16_t version;          /* PEF format version */
-	uint16_t flags;            /* header flags */
-	uint32_t reserved1;        /* reserved */
-	uint32_t loader_section_offset;  /* offset to loader section */
-	uint32_t loader_section_length;  /* loader section length */
-	uint32_t stub_section_offset;    /* offset to stub section */
-	uint32_t stub_section_length;    /* stub section length */
-	uint32_t data_section_offset;    /* offset to data section */
-	uint32_t data_section_length;    /* data section length */
-	uint32_t section_count;      /* number of sections (after header) */
-	uint32_t section_offset;     /* offset to section table */
+	uint32_t architecture;     /* 0x70656666 ("peff") - extended only */
+	uint32_t subarchitecture;  /* 0x70777063 ("pwpc") - extended only */
+	uint32_t format_version;
+	uint32_t date_time_stamp;
+	uint32_t old_def_version;
+	uint32_t old_imp_version;
+	uint32_t current_version;
+	uint16_t section_count;
+	uint16_t instantiated_section_count;
+	uint32_t reserved;
+	uint8_t  is_extended;      /* 1 = extended header, 0 = legacy */
 };
 
-/* PEF section (in the section table). */
+/* PEF section table entry: 28 bytes each. */
 struct pef_section {
-	uint32_t offset;    /* section offset from file start */
-	uint32_t length;    /* section length in bytes */
-	uint32_t reserved;  /* reserved */
+	uint32_t name_offset;      /* section name offset in loader strings */
+	uint32_t default_address;  /* preferred load address (0 = relocatable) */
+	uint32_t total_size;       /* total memory size */
+	uint32_t unpacked_size;    /* unpacked content size */
+	uint32_t packed_size;      /* packed content size in container */
+	uint32_t container_offset; /* offset of section data in container */
+	uint8_t  section_kind;     /* 0=code,1=data,2=pattern,3=const,4=loader,5=debug,6=exec_data */
+	uint8_t  share_kind;
+	uint8_t  alignment;
+	uint8_t  pad;
 };
+
+/* Section kind constants. */
+#define PEF_SECTION_KIND_CODE             0u
+#define PEF_SECTION_KIND_DATA             1u
+#define PEF_SECTION_KIND_PATTERN_DATA     2u
+#define PEF_SECTION_KIND_CONSTANT         3u
+#define PEF_SECTION_KIND_LOADER           4u
+#define PEF_SECTION_KIND_DEBUG            5u
+#define PEF_SECTION_KIND_EXECUTABLE_DATA  6u
+
+#define PEF_CONTAINER_HEADER_SIZE 40u
+#define PEF_LEGACY_HEADER_SIZE    44u
+#define PEF_SECTION_ENTRY_SIZE    28u
+#define PEF_LOADER_HEADER_SIZE    56u
 
 /* 'cfrg' resource fragment record (simplified). */
 struct classic_cfrg {
@@ -80,10 +130,12 @@ int classic_pef_load_section(const uint8_t *buf, size_t len,
 	uint32_t guest_addr);
 
 /* Load a PEF container (from data fork buffer) into guest memory at
-   `guest_addr`.  Returns 0 on success, sets *entry_point to the code
-   section's entry offset (relative to guest_addr).  Returns -1 on failure. */
+   `guest_addr`.  All instantiated sections are laid out contiguously
+   from `guest_addr` honoring alignment.  Returns 0 on success, sets
+   *entry_point to the code entry address and *toc_base to the RTOC
+   (data section base) if toc_base is not NULL.  Returns -1 on failure. */
 int classic_pef_load(const uint8_t *buf, size_t len,
-	uint32_t guest_addr, uint32_t *entry_point);
+	uint32_t guest_addr, uint32_t *entry_point, uint32_t *toc_base);
 
 /* CFM trap handlers (declared in trap_dispatch.c). */
 
