@@ -434,11 +434,22 @@ int classic_boot_code_app(struct classic_launch *l) {
 	l->m68k->ssp = sp;
 	l->m68k->usp = sp;
 
-	/* Enter at entry 0 + 6: the _LoadSeg trap.  The jump table entry is
-	   8 bytes: { offset(2), $3F3C cookie(2), seg(2), $A9F0 trap(2) }.
+	/* Enter at the first jump table entry whose cookie is $3F3C.
+	   Scan forward from jt_at to find it.  The entry is 8 bytes:
+	   { offset(2), $3F3C cookie(2), seg(2), $A9F0 trap(2) }.
 	   The trap handler reads seg from r->pc-4 and offset from r->pc-8. */
-	uint32_t entry = jt_at + 6u;
-	if (ld16(entry) != 0xA9F0u) return -1;
+	uint32_t entry = 0;
+	for (uint32_t off = 0; off + 8 <= jt_len; off += 2) {
+		if (ld16(jt_at + off + 2) == 0x3F3Cu && ld16(jt_at + off + 6) == 0xA9F0u) {
+			entry = jt_at + off + 6u;   /* address of the _LoadSeg trap word */
+			break;
+		}
+	}
+	if (!entry) {
+		fprintf(stderr, "classic68k: %s: no valid jump table entry found\n",
+			l->app.path);
+		return -1;
+	}
 	m68k_set_pc(l->m68k, entry);
 	fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
 		entry, a5);

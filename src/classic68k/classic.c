@@ -182,10 +182,13 @@ int classic_recognise_app(struct classic_app *app, const char *path, FILE *err) 
 		            (uint32_t)buf[res.data_offset + 3];
 	}
 	if (res.data_offset + 4 + 12 <= len) {
-		jump_table_size = ((uint32_t)buf[res.data_offset + 12] << 24) |
-		                  ((uint32_t)buf[res.data_offset + 13] << 16) |
-		                  ((uint32_t)buf[res.data_offset + 14] << 8) |
-		                  (uint32_t)buf[res.data_offset + 15];
+		/* CODE 0 header: +0x08 = jump table size (jt_size), +0x0C = jump table
+		   offset (jt_offset).  We need jt_size for the jump table length
+		   used in classic_prepare_memory. */
+		jump_table_size = ((uint32_t)buf[res.data_offset + 8] << 24) |
+		                  ((uint32_t)buf[res.data_offset + 9] << 16) |
+		                  ((uint32_t)buf[res.data_offset + 10] << 8) |
+		                  (uint32_t)buf[res.data_offset + 11];
 	}
 
 	app->path = path;
