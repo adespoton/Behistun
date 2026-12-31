@@ -379,6 +379,7 @@ int classic_boot_code_app(struct classic_launch *l) {
 	   PC falls through to jump-table data as code — which can write to
 	   read-only CODE segment memory. */
 	l->m68k->a[5] = a5;
+	l->m68k->a[6] = a5;   /* Keep A6 (stack frame pointer) in sync with A5 */
 	for (uint32_t pg = jt_at & 0xFFFFF000u; pg < jt_at + jt_len; pg += 0x1000u) {
 		if (!mem_mapped(pg, 0x1000u)) {
 			if (mem_alloc(pg, 0x1000u, MEM_FIXED) != pg) return -1;
