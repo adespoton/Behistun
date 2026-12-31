@@ -237,5 +237,7 @@
 0xAA34	CloseConnection	CLASSIC	close a code fragment connection
 0xAA35	FindSymbol	CLASSIC	find a symbol in a code fragment
 0xAA36	CheckForUniversalAddress	CLASSIC	check if address is universal
+0xA863	DrawChar	CLASSIC	draw character (draw op logged)
+0xA801	SoundDone	CLASSIC	sound done callback (headless stub)
 
 # End of registry
