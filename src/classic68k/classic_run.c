@@ -386,14 +386,9 @@ int classic_boot_code_app(struct classic_launch *l) {
 	}
 	memcpy((void *)(uintptr_t)(g_mem + jt_at),
 	       (const void *)(uintptr_t)(g_mem + code0_at + 0x10u), jt_len);
-	/* Patch jump table entry opcode: real 68000 code encodes
-	   MOVE.W #seg, -(SP) as 0x3F3C, but our decoder expects 0x39FC
-	   (src=immediate in bits 11-6, dst=-(An) in bits 5-0).  Patch each
-	   0x3F3C to 0x39FC so the decoder recognizes it correctly. */
-	for (uint32_t i = 0; i + 2 <= jt_len; i += 2) {
-		uint16_t w = ld16(jt_at + i);
-		if (w == 0x3F3Cu) st16(jt_at + i, 0x39FCu);
-	}
+	/* $3F3C in jump table entries is a format cookie, not an executable
+	   instruction.  We jump directly to the _LoadSeg trap at entry+6,
+	   which reads the segment ID from entry+4 and offset from entry+0. */
 	/* CurJTOffset: jump table sits immediately below A5. */
 	st16(LM_CurJTOffset, (uint16_t)(int16_t)(jt_at - a5));
 
@@ -438,11 +433,11 @@ int classic_boot_code_app(struct classic_launch *l) {
 	l->m68k->ssp = sp;
 	l->m68k->usp = sp;
 
-	/* Enter at entry 0 + 2: the patched MOVE.W #seg, -(SP) opcode (0x39FC,
-	   patched from the original 0x3F3C in CODE 0) followed by the segment
-	   number and _LoadSeg trap. */
-	uint32_t entry = jt_at + 2u;
-	if (ld16(entry) != 0x39FCu || ld16(entry + 4) != 0xA9F0u) return -1;
+	/* Enter at entry 0 + 6: the _LoadSeg trap.  The jump table entry is
+	   8 bytes: { offset(2), $3F3C cookie(2), seg(2), $A9F0 trap(2) }.
+	   The trap handler reads seg from r->pc-4 and offset from r->pc-8. */
+	uint32_t entry = jt_at + 6u;
+	if (ld16(entry) != 0xA9F0u) return -1;
 	m68k_set_pc(l->m68k, entry);
 	fprintf(stderr, "classic68k: booted CODE jump table at $%08x (A5=$%08x)\n",
 		entry, a5);

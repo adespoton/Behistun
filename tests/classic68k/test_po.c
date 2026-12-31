@@ -88,7 +88,7 @@ static int test_68k_to_ppc(m68k_regs_t *m68k, classic68k_bridge_t *bridge,
        STOP                 halt
      */
     const u16 code[] = {
-        0x203Cu, 0x0000u, 0x002Au,   /* MOVE.L #42, D0 (0x203C = MOVE.B but value fits byte) */
+        0x2F00u, 0x0000u, 0x002Au,   /* MOVE.L #42, D0 */
         0xA000u,                     /* A-line trap -> bridge */
         0x4E72u,                     /* STOP */
     };
@@ -233,7 +233,7 @@ static int test_instructions(void) {
 
         /* MOVEQ #0x80000001, D0   (0x7200 + imm) -- wait, MOVEQ only takes 8-bit */
         /* Use MOVE.L #imm instead */
-        st16(code_addr + 0, 0x203Cu);   /* MOVE.L #imm, D0 */
+        st16(code_addr + 0, 0x2F00u);   /* MOVE.L #imm, D0 */
         st32(code_addr + 2, 0x80000001u); /* value: bit 31 and bit 0 set */
         /* ASL.L #1, D0          (0xE000 | (1<<9) | (0<<6) | 0 = 0xE200) */
         st16(code_addr + 6, 0xE200u);

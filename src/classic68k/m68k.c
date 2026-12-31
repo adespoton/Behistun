@@ -432,12 +432,13 @@ static int cc_true(m68k_regs_t *r, uint32_t cc) {
    destination EA in bits 8-6 (mode), 11-9 (reg). */
 static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc) {
     uint32_t npc = pc + 2;
-    /* MOVE <ea>,<ea>: src mode/reg = bits 5-0, dst mode/reg = bits 11-6 */
-    uint32_t src_mode = EA_MODE(w);   /* bits 5-3 = source mode */
-    uint32_t src_reg = EA_REG(w);     /* bits 2-0 = source register */
+    /* MOVE <ea>,<ea>: src mode/reg = bits 11-6, dst mode/reg = bits 5-0
+       (Real 68000 encoding: src mode/reg in bits 11-9/8-6, dst mode/reg in bits 5-3/2-0) */
+    uint32_t src_mode = (w >> 9) & 7u;   /* bits 11-9 = source mode */
+    uint32_t src_reg = (w >> 6) & 7u;    /* bits 8-6 = source register */
     uint32_t src_ea = (src_mode << 3) | src_reg;
-    uint32_t dst_mode = (w >> 9) & 7u;   /* bits 11-9 = dest mode */
-    uint32_t dst_reg = (w >> 6) & 7u;   /* bits 8-6 = dest register */
+    uint32_t dst_mode = (w >> 3) & 7u;   /* bits 5-3 = dest mode */
+    uint32_t dst_reg = w & 7u;           /* bits 2-0 = dest register */
     uint32_t dst_ea = (dst_mode << 3) | dst_reg;
     uint32_t val;
     uint32_t sz = size_bytes(size);
@@ -1196,15 +1197,15 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
             return 0;
         }
 
-        /* JSR <ea>: 0100 1110 10 mode reg (0x4E80-0x4EBF, bit7=0)
-           JMP <ea>: 0100 1110 11 mode reg (0x4EC0-0x4EFF, bit7=1).
-           Bit 7 distinguishes JSR from JMP; use 0xFF80 mask to keep it. */
-        if ((w & 0xFF80) == 0x4E80 || (w & 0xFF80) == 0x4EC0) {
+        /* JSR <ea>: 0100 1110 10 mode reg (0x4EB0-0x4EBF, bit6=0)
+           JMP <ea>: 0100 1110 11 mode reg (0x4EF0-0x4EFF, bit6=1).
+           Bit 6 distinguishes JSR from JMP; use 0xFFC0 mask to keep it. */
+        if ((w & 0xFFC0) == 0x4E80 || (w & 0xFFC0) == 0x4EC0) {
             uint32_t target;
             uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
             if (ea_addr(r, ea_insn, SIZE_L, &npc, &target) != 0)
                 return M68K_EVENT_FAULT;
-            if ((w & 0xFF80) == 0x4E80) {   /* JSR: push return address */
+            if ((w & 0xFFC0) == 0x4E80) {   /* JSR: push return address */
                 uint32_t sp = get_sp(r);
                 sp -= 4;
 
@@ -1212,6 +1213,45 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 set_sp(r, sp);
             }
             r->pc = wrap24(r, target);
+            return 0;
+        }
+
+        /* MOVE <ea>,CCR: 0100 0100 1111 mmm rrr (0x44C0-0x44CF) */
+        if ((w & 0xFFC0) == 0x44C0) {
+            uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
+            uint32_t val;
+            if (ea_read_src(r, ea_insn, SIZE_W, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            r->sr = (uint16_t)(val & 0xFFFFu);
+            r->pc = npc;
+            return 0;
+        }
+
+        /* MOVE <ea>,SR: 0100 0110 1111 mmm rrr (0x46C0-0x46CF) */
+        if ((w & 0xFFC0) == 0x46C0) {
+            uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
+            uint32_t val;
+            if (ea_read_src(r, ea_insn, SIZE_W, &npc, &val) != 0)
+                return M68K_EVENT_FAULT;
+            r->sr = (uint16_t)(val & 0xFFFFu);
+            r->pc = npc;
+            return 0;
+        }
+
+        /* MOVE SR,<ea>: 0100 0000 1111 mmm rrr (0x40C0-0x40CF) */
+        if ((w & 0xFFC0) == 0x40C0) {
+            uint32_t ea_insn = (EA_MODE(w) << 3) | EA_REG(w);
+            if (ea_write_dst(r, ea_insn, SIZE_W, &npc, r->sr) != 0)
+                return M68K_EVENT_FAULT;
+            r->pc = npc;
+            return 0;
+        }
+
+        /* TRAP #<vector>: 0100 1110 0100 vvvv (0x4E40-0x4E4F)
+           Always takes the trap exception (unimplemented: return -1 in D0). */
+        if ((w & 0xFFF0) == 0x4E40) {
+            r->d[0] = 0xFFFFFFFFu;   /* trap not implemented */
+            r->pc = npc;
             return 0;
         }
 
