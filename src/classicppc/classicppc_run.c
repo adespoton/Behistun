@@ -78,16 +78,26 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 		return CLASSICPPC_ERR_FAILURE;
 	}
 
+	/* For cfrg-based apps, pef_at holds cfrg.data_offset (offset of the
+	   PEF container within the data fork). Adjust the buffer pointer
+	   and length so classic_pef_load() reads from the right place. */
+	uint8_t *pef_buf = app->pef_buf;
+	uint32_t pef_len = app->pef_len;
+	if (app->pef_at > 0 && app->pef_at < app->pef_len) {
+		pef_buf += app->pef_at;
+		pef_len -= app->pef_at;
+	}
+
 	/* Default PEF load address: 0x00200000 (classic Mac CODE 0 address). */
 	uint32_t pef_load_addr = 0x00200000u;
-	if (!mem_mapped(pef_load_addr, app->pef_len)) {
-		if (mem_alloc(pef_load_addr, app->pef_len, MEM_FIXED) != pef_load_addr) {
+	if (!mem_mapped(pef_load_addr, pef_len)) {
+		if (mem_alloc(pef_load_addr, pef_len, MEM_FIXED) != pef_load_addr) {
 			fprintf(err, "classicppc: %s: cannot map PEF load address\n",
 				app->path);
 			return CLASSICPPC_ERR_FAILURE;
 		}
 	}
-	if (classic_pef_load(app->pef_buf, app->pef_len,
+	if (classic_pef_load(pef_buf, pef_len,
 		pef_load_addr, &app->pef_entry) != 0) {
 		fprintf(err, "classicppc: %s: cannot load PEF container\n",
 			app->path);
