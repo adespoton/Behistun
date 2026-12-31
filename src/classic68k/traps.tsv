@@ -34,6 +34,12 @@
 0xA05E	FlushCodeCache	CLASSIC	no-op on the interpreter (no caches)
 0xA05F	SwapMMUMode	CLASSIC	returns current mode; no switch
 
+# Time Manager (CLASSIC: host-owned, classic_time.c)
+0xA03B	Delay	CLASSIC	sleeps for duration in ticks (1/60 sec)
+0xA058	InsTime	CLASSIC	installs a Time Manager task
+0xA059	RmvTime	CLASSIC	removes a Time Manager task
+0xA05A	PrimeTime	CLASSIC	sets a task to run after a delay
+
 # Memory Manager (CLASSIC: over the application zone, see classic_mem)
 0xA07D	NewPtr	CLASSIC	allocates a pointer in the application zone
 0xA07E	DisposePtr	CLASSIC	disposes a pointer
@@ -185,6 +191,51 @@
 0xA430	SndRecord	CLASSIC		record sound (stub)
 
 
+# Color QuickDraw (CLASSIC: host-owned, stubs for color operations)
+0xAA14	RGBForeColor	CLASSIC	sets foreground color (RGBColor at A0)
+0xAA15	RGBBackColor	CLASSIC	sets background color (RGBColor at A0)
+0xAA16	SetCPixel	CLASSIC	sets color pixel (stub)
+0xAA17	GetCPixel	CLASSIC	gets color pixel (stub)
+0xAA03	NewPixMap	CLASSIC	creates a PixMap (stub)
+0xAA04	DisposePixMap	CLASSIC	disposes a PixMap (stub)
+0xAA05	CopyPixMap	CLASSIC	copies a PixMap (stub)
+0xAA06	SetPortPix	CLASSIC	sets port pixel map (stub)
+0xAA07	NewPixPat	CLASSIC	creates a PixPat (stub)
+0xAA08	DisposePixPat	CLASSIC	disposes a PixPat (stub)
+0xAA09	CopyPixPat	CLASSIC	copies a PixPat (stub)
+0xAA0A	PenPixPat	CLASSIC	sets pen pixel pattern (stub)
+0xAA0B	BackPixPat	CLASSIC	sets back pixel pattern (stub)
+0xAA0C	GetPixPat	CLASSIC	gets a PixPat (stub)
+0xAA0D	MakeRGBPat	CLASSIC	makes an RGB pattern (stub)
+0xAA0E	FillCRect	CLASSIC	fills color rectangle (stub)
+0xAA0F	FillCOval	CLASSIC	fills color oval (stub)
+0xAA10	FillCRoundRect	CLASSIC	fills color round rect (stub)
+0xAA11	FillCArc	CLASSIC	fills color arc (stub)
+0xAA12	FillCRgn	CLASSIC	fills color region (stub)
+0xAA13	FillCPoly	CLASSIC	fills color polygon (stub)
+0xAA18	GetCTable	CLASSIC	gets color table (stub)
+0xAA19	GetForeColor	CLASSIC	gets foreground color (stub)
+0xAA1A	GetBackColor	CLASSIC	gets background color (stub)
+0xAA1B	GetCCursor	CLASSIC	gets color cursor (stub)
+0xAA1C	SetCCursor	CLASSIC	sets color cursor (stub)
+0xAA1D	AllocCursor	CLASSIC	allocates color cursor (stub)
+0xAA1E	GetCIcon	CLASSIC	gets color icon (stub)
+0xAA1F	PlotCIcon	CLASSIC	plots color icon (stub)
+0xAA20	OpenCPicture	CLASSIC	opens color picture (stub)
+0xAA21	OpColor	CLASSIC	sets operator color (stub)
+0xAA22	HiliteColor	CLASSIC	sets highlight color (stub)
+0xAA23	CharExtra	CLASSIC	sets character extra (stub)
+0xAA24	DisposeCTable	CLASSIC	disposes color table (stub)
+0xAA25	DisposeCIcon	CLASSIC	disposes color icon (stub)
+0xAA26	DisposeCCursor	CLASSIC	disposes color cursor (stub)
+0xAA28	GetCTSeed	CLASSIC	gets color table seed (stub)
+0xAA29	GetDeviceList	CLASSIC	gets device list (stub)
+0xAA2A	GetMainDevice	CLASSIC	gets main graphics device
+0xAA2B	GetNextDevice	CLASSIC	gets next device (stub)
+0xAA2C	TestDeviceAttribute	CLASSIC	tests device attribute (stub)
+0xAA2D	SetDeviceAttribute	CLASSIC	sets device attribute (stub)
+0xAA2E	InitGDevice	CLASSIC	initializes graphics device (stub)
+0xAA2F	NewGDevice	CLASSIC	creates graphics device (stub)
 
 # QuickDraw (CLASSIC: headless stubs that set low-memory state)
 0xA000	InitGraf	CLASSIC	QuickDraw initialization; sets thePort and QD globals
@@ -603,7 +654,8 @@
 0xA9A7	Count1Resources	CLASSIC	count resources of a type in current resource file
 0xA9AD	UncategorizedToolbox	CLASSIC	headless stub
 0xA9BF	GetMenu	CLASSIC	Menu Manager
-0xA9C9	UncategorizedToolbox	CLASSIC	headless stub
+0xA9C9	SFPutFile	CLASSIC	show save dialog via NSSavePanel
+0xA9C7	SFGetFile	CLASSIC	show open dialog via NSOpenPanel
 0xA9F2	UncategorizedToolbox	CLASSIC	headless stub
 0xA9FA	UncategorizedToolbox	CLASSIC	headless stub
 0xA9FF	UncategorizedToolbox	CLASSIC	headless stub
@@ -736,9 +788,11 @@
 0xA940	SetItemIcon	CLASSIC	set menu item icon (no-op)
 0xA963	UncategorizedToolbox	CLASSIC	headless stub
 0xA976	UncategorizedToolbox	CLASSIC	headless stub
-0xA986	UncategorizedToolbox	CLASSIC	headless stub
-0xA989	UncategorizedToolbox	CLASSIC	headless stub
-0xA98A	UncategorizedToolbox	CLASSIC	headless stub
+0xA986	NoteAlert	CLASSIC	show note alert via NSAlert
+0xA989	CautionAlert	CLASSIC	show caution alert via NSAlert
+0xA98A	StopAlert	CLASSIC	show stop alert via NSAlert
+0xA98B	ParamText	CLASSIC	set alert substitution strings
+0xA98C	ErrorSound	CLASSIC	play error sound
 0xA9A1	UncategorizedToolbox	CLASSIC	headless stub
 0xA9BA	UncategorizedToolbox	CLASSIC	headless stub
 0xA9BD	UncategorizedToolbox	CLASSIC	headless stub

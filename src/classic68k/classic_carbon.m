@@ -16,6 +16,7 @@
 
 #import <Cocoa/Cocoa.h>
 #import <Carbon/Carbon.h>
+#import <AudioToolbox/AudioServices.h>
 
 #include "classic_carbon.h"
 #include "classic_qd.h"
@@ -632,6 +633,124 @@ int classic_carbon_key_down(uint32_t modifiers, uint32_t key_code) {
 	(void)modifiers;
 	(void)key_code;
 	return g_quit_requested ? 1 : 0;
+}
+
+/* ---- Alert Manager ---- */
+
+/* Show a note/caution/stop alert via NSAlert. */
+int classic_carbon_alert(int kind, uint32_t *item_out) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited || !item_out) return -1;
+
+	NSAlert *alert = [[NSAlert alloc] init];
+	switch (kind) {
+	case 0:   /* note */
+		[alert setAlertStyle:NSInformationalAlertStyle];
+		[alert setMessageText:@"Note"];
+		break;
+	case 1:   /* caution */
+		[alert setAlertStyle:NSWarningAlertStyle];
+		[alert setMessageText:@"Caution"];
+		break;
+	case 2:   /* stop */
+		[alert setAlertStyle:NSCriticalAlertStyle];
+		[alert setMessageText:@"Stop"];
+		break;
+	default:
+		[alert setAlertStyle:NSInformationalAlertStyle];
+		[alert setMessageText:@"Alert"];
+		break;
+	}
+	[alert addButtonWithTitle:@"OK"];
+	[alert addButtonWithTitle:@"Cancel"];
+
+	NSModalResponse response = [alert runModal];
+	*item_out = (response == NSAlertFirstButtonReturn) ? 1u : 2u;
+	return 0;
+}
+
+/* Set the four ParamText substitution strings. */
+int classic_carbon_param_text(uint32_t s0, uint32_t s1,
+                              uint32_t s2, uint32_t s3) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited) return -1;
+	/* Store substitution strings for use by subsequent alerts.
+	   For now, just accept them (no storage needed for simple alerts). */
+	(void)s0; (void)s1; (void)s2; (void)s3;
+	return 0;
+}
+
+/* Play the system error sound. */
+int classic_carbon_error_sound(void) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited) return -1;
+	AudioServicesPlaySystemSound(1000);   /* system alert sound */
+	return 0;
+}
+
+/* ---- Standard File Package ---- */
+
+/* Write a Pascal string to guest memory at `ptr`. */
+static int write_pascal_string(uint32_t ptr, const char *cstr) {
+	if (!ptr || !cstr) return -1;
+	size_t len = strlen(cstr);
+	if (len > 255) len = 255;
+	if (!mem_mapped(ptr, len + 1)) return -1;
+	st8(ptr, (uint8_t)len);
+	for (size_t i = 0; i < len; i++) {
+		st8(ptr + 1 + i, (uint8_t)cstr[i]);
+	}
+	return 0;
+}
+
+int classic_carbon_sf_get_file(uint32_t reply_ptr, uint32_t *item_out) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited || !item_out) return -1;
+
+	NSOpenPanel *panel = [NSOpenPanel openPanel];
+	[panel setCanChooseFiles:YES];
+	[panel setCanChooseDirectories:NO];
+	[panel setAllowsMultipleSelection:NO];
+	[panel setPrompt:@"Open"];
+
+	NSModalResponse response = [panel runModal];
+	if (response == NSFileHandlingPanelOKButton) {
+		NSArray *urls = [panel URLs];
+		if ([urls count] > 0) {
+			NSURL *url = [urls firstObject];
+			NSString *path = [url path];
+			const char *cstr = [path UTF8String];
+			if (reply_ptr && cstr) {
+				write_pascal_string(reply_ptr, cstr);
+			}
+		}
+		*item_out = 1u;   /* Open */
+	} else {
+		*item_out = 2u;   /* Cancel */
+	}
+	return 0;
+}
+
+int classic_carbon_sf_put_file(uint32_t reply_ptr, uint32_t *item_out) {
+	CARBON_HEADLESS_RETVAL(0);
+	if (!g_carbon_inited || !item_out) return -1;
+
+	NSSavePanel *panel = [NSSavePanel savePanel];
+	[panel setPrompt:@"Save"];
+
+	NSModalResponse response = [panel runModal];
+	if (response == NSFileHandlingPanelOKButton) {
+		NSURL *url = [panel URL];
+		NSString *path = [url path];
+		const char *cstr = [path UTF8String];
+		if (reply_ptr && cstr) {
+			write_pascal_string(reply_ptr, cstr);
+		}
+		*item_out = 1u;   /* Save */
+	} else {
+		*item_out = 2u;   /* Cancel */
+	}
+	return 0;
 }
 
 int classic_carbon_quit_requested(void) {

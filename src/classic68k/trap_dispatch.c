@@ -27,6 +27,9 @@
 #include "classic_qd.h"    /* classic_qd_* */
 #include "classic_carbon.h" /* classic_carbon_* */
 #include "classic_pef.h"   /* classic_cfm_* */
+#include "classic_sound.h" /* classic_sound_* */
+#include "classic_time.h"  /* classic_time_* */
+#include "classic_scrap.h" /* classic_scrap_* */
 
 #include <stdio.h>
 #include <string.h>
@@ -389,6 +392,22 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA05E:   /* FlushCodeCache: no-op on interpreter. */
 	case 0xA05F:   /* SwapMMUMode: return current mode (32-bit = 0). */
 		r->d[0] = 0;
+		return 0;
+	}
+
+	/* Time Manager traps (CLASSIC: host-owned, classic_time.c). */
+	switch (word) {
+	case 0xA03B:   /* Delay: D0 = duration in ticks (1/60 sec). */
+		r->d[0] = classic_time_delay((uint32_t)r->d[0]);
+		return 0;
+	case 0xA058:   /* InsTime: A0 = TMTask pointer. */
+		r->d[0] = classic_time_ins_time(r->a[0]);
+		return 0;
+	case 0xA059:   /* RmvTime: A0 = TMTask pointer. */
+		r->d[0] = classic_time_rmv_time(r->a[0]);
+		return 0;
+	case 0xA05A:   /* PrimeTime: A0 = TMTask pointer, D0 = delay. */
+		r->d[0] = classic_time_prime_time(r->a[0], (int32_t)r->d[0]);
 		return 0;
 	}
 
@@ -1759,11 +1778,46 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	}
 	}
 
-	/* Standard File Package traps (CLASSIC: headless stubs). */
+	/* Alert Manager traps (CLASSIC: host UI via NSAlert, classic_carbon.m). */
 	switch (word) {
-	case 0xA9D0:   /* StandardGetFile: display standard open dialog. */
-	case 0xA9D1:   /* StandardPutFile: display standard save dialog. */
-		r->d[0] = 0;
+	case 0xA987:   /* NoteAlert: show note alert. */
+	case 0xA988:   /* CautionAlert: show caution alert. */
+	case 0xA98A:   /* StopAlert: show stop alert. */
+	{
+		int kind = (word == 0xA987) ? 0 : (word == 0xA988) ? 1 : 2;
+		uint32_t item = 0;
+		classic_carbon_alert(kind, &item);
+		r->d[0] = item;
+		return 0;
+	}
+	case 0xA98B:   /* ParamText: set substitution strings. */
+		r->d[0] = classic_carbon_param_text(r->d[0], r->d[1], r->d[2], r->d[3]);
+		return 0;
+	case 0xA98C:   /* ErrorSound: play system error sound. */
+		r->d[0] = classic_carbon_error_sound();
+		return 0;
+	}
+
+	/* Standard File Package traps (CLASSIC: host UI via NSOpenPanel/NSSavePanel,
+	   classic_carbon.m). */
+	switch (word) {
+	case 0xA9C7:   /* SFGetFile: display standard open dialog. A0 = reply ptr (output). */
+	{
+		uint32_t item = 0;
+		classic_carbon_sf_get_file(r->a[0], &item);
+		r->d[0] = item;
+		return 0;
+	}
+	case 0xA9C9:   /* SFPutFile: display standard save dialog. A0 = reply ptr (output). */
+	{
+		uint32_t item = 0;
+		classic_carbon_sf_put_file(r->a[0], &item);
+		r->d[0] = item;
+		return 0;
+	}
+	case 0xA9D0:   /* StandardGetFile: display standard open dialog (stub). */
+	case 0xA9D1:   /* StandardPutFile: display standard save dialog (stub). */
+		r->d[0] = 1;   /* return Open/Save */
 		r->a[0] = 0;
 		return 0;
 	}
@@ -1794,13 +1848,22 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Scrap Manager traps (CLASSIC: headless stubs). */
+	/* Scrap Manager traps (CLASSIC: host clipboard via NSPasteboard,
+	   classic_scrap.m). */
 	switch (word) {
 	case 0xA0FC:   /* ZeroScrap: initialize scrap. */
+		r->d[0] = classic_scrap_zero();
+		r->a[0] = 0;
+		return 0;
 	case 0xA0FD:   /* InfoScrap: return scrap info. */
-	case 0xA0FE:   /* GetScrap: return scrap handle. */
-	case 0xA0FF:   /* PutScrap: write data to scrap. */
-		r->d[0] = 0;
+		r->d[0] = classic_scrap_info(r->a[0]);
+		r->a[0] = 0;
+		return 0;
+	case 0xA0FE:   /* GetScrap: return scrap handle in D0. */
+		r->d[0] = classic_scrap_get(&r->a[0]);
+		return 0;
+	case 0xA0FF:   /* PutScrap: A0 = src ptr, D0 = length. */
+		r->d[0] = classic_scrap_put(r->a[0], (uint32_t)r->d[0]);
 		r->a[0] = 0;
 		return 0;
 	}
@@ -2101,7 +2164,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	}
-	case 0xA98D: case 0xA9AD: case 0xA9C9:
+	case 0xA98D: case 0xA9AD:
 	case 0xA9F2: case 0xA9FA: case 0xA9FF:
 	case 0xA979: case 0xA992:
 	case 0xA89B: case 0xA89E:
@@ -2730,16 +2793,77 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	}
 
 	/* Sound Manager traps (CLASSIC: served by the classic runtime using
-	   host audio via AudioToolbox/AudioServices.  SysBeep plays the
-	   system alert sound; version/status traps return sensible values;
-	   playback/channel traps are no-op stubs that accept the call). */
+	   host audio via AudioToolbox/AudioServices). */
 	switch (word) {
 	case 0xA400:   /* SysBeep: system beep. */
 		AudioServicesPlaySystemSound(1000);   /* system alert sound */
 		r->d[0] = 0;
 		return 0;
+	case 0xA401:   /* SndNewChannel: A0 = channel ptr (output), D0 = synth, D1 = init. */
+	{
+		int ch = classic_sound_new_channel((uint16_t)r->d[0], r->d[1]);
+		if (ch >= 0) {
+			r->a[0] = (uint32_t)(ch + 1);   /* 1-based synthetic pointer */
+			r->d[0] = 0;   /* noErr */
+		} else {
+			r->a[0] = 0;
+			r->d[0] = -50;   /* paramErr */
+		}
+		return 0;
+	}
+	case 0xA402:   /* SndDisposeChannel: A0 = channel ptr. */
+		classic_sound_dispose_channel((int)r->a[0] - 1);
+		r->d[0] = 0;
+		return 0;
+	case 0xA403:   /* SndDoCommand: A0 = channel, D0 = cmd, D1 = param1, D2 = param2. */
+		r->d[0] = classic_sound_do_command((int)r->a[0] - 1,
+			(uint16_t)r->d[0], (int16_t)r->d[1], (int16_t)r->d[2]);
+		return 0;
+	case 0xA404:   /* SndDoImmediate: A0 = channel, D0 = cmd, D1 = param1, D2 = param2. */
+		r->d[0] = classic_sound_do_immediate((int)r->a[0] - 1,
+			(uint16_t)r->d[0], (int16_t)r->d[1], (int16_t)r->d[2]);
+		return 0;
+	case 0xA405:   /* SndChannelStatus: stub. */
+	case 0xA406:   /* SndPlay: stub. */
+	case 0xA407:   /* SndPlayDoubleBuffer: stub. */
+	case 0xA409:   /* SndStartFilePlay: stub. */
+	case 0xA40A:   /* SndPauseFilePlay: stub. */
+	case 0xA40B:   /* SndStopFilePlay: stub. */
+	case 0xA40C:   /* SndControl: stub. */
+	case 0xA40D:   /* SndAddModifier: stub. */
+	case 0xA40E:   /* SndManagerStatus: stub. */
+	case 0xA415:   /* SndGetInfo: stub. */
+	case 0xA416:   /* SndSetInfo: stub. */
+	case 0xA417:   /* GetSoundHeaderOffset: stub. */
+	case 0xA418:   /* SetSoundPreference: stub. */
+	case 0xA419:   /* GetSoundPreference: stub. */
+	case 0xA41A:   /* SetupSndHeader: stub. */
+	case 0xA41B:   /* SetupAIFFHeader: stub. */
+	case 0xA41C:   /* GetCompressionInfo: stub. */
+	case 0xA41D:   /* Comp3to1: stub. */
+	case 0xA41E:   /* Exp1to3: stub. */
+	case 0xA41F:   /* Comp6to1: stub. */
+	case 0xA420:   /* Exp1to6: stub. */
+	case 0xA421:   /* SPBVersion: stub. */
+	case 0xA422:   /* SPBOpenDevice: stub. */
+	case 0xA423:   /* SPBCloseDevice: stub. */
+	case 0xA424:   /* SPBRecord: stub. */
+	case 0xA425:   /* SPBPauseRecording: stub. */
+	case 0xA426:   /* SPBResumeRecording: stub. */
+	case 0xA427:   /* SPBStopRecording: stub. */
+	case 0xA428:   /* SPBGetRecordingStatus: stub. */
+	case 0xA429:   /* SPBGetDeviceInfo: stub. */
+	case 0xA42A:   /* SPBSetDeviceInfo: stub. */
+	case 0xA42B:   /* SPBMillisecondsToBytes: stub. */
+	case 0xA42C:   /* SPBBytesToMilliseconds: stub. */
+	case 0xA42D:   /* SPBGetIndexedDevice: stub. */
+	case 0xA42E:   /* SPBSignInDevice: stub. */
+	case 0xA42F:   /* SPBSignOutDevice: stub. */
+	case 0xA430:   /* SndRecord: stub. */
+		r->d[0] = 0;   /* noErr */
+		return 0;
 	case 0xA408:   /* SndSoundManagerVersion: sound manager version. */
-		r->d[0] = 0x0300u;   /* Sound Manager 3.0 */
+		r->d[0] = classic_sound_version();
 		return 0;
 	case 0xA40F:   /* SndGetSysBeepState: get sys beep state. */
 		r->d[0] = 1;   /* sys beep enabled */
@@ -2759,47 +2883,58 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA414:   /* SetDefaultOutputVolume: set default output volume. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA401:   /* SndNewChannel: sound channel. */
-	case 0xA402:   /* SndDisposeChannel: dispose sound channel. */
-	case 0xA403:   /* SndDoCommand: sound command. */
-	case 0xA404:   /* SndDoImmediate: immediate sound command. */
-	case 0xA405:   /* SndChannelStatus: sound channel status. */
-	case 0xA406:   /* SndPlay: play sound. */
-	case 0xA407:   /* SndPlayDoubleBuffer: play double buffer. */
-	case 0xA409:   /* SndStartFilePlay: start file play. */
-	case 0xA40A:   /* SndPauseFilePlay: pause file play. */
-	case 0xA40B:   /* SndStopFilePlay: stop file play. */
-	case 0xA40C:   /* SndControl: sound control. */
-	case 0xA40D:   /* SndAddModifier: add sound modifier. */
-	case 0xA40E:   /* SndManagerStatus: sound manager status. */
-	case 0xA415:   /* SndGetInfo: sound info. */
-	case 0xA416:   /* SndSetInfo: set sound info. */
-	case 0xA417:   /* GetSoundHeaderOffset: get sound header offset. */
-	case 0xA418:   /* SetSoundPreference: set sound preference. */
-	case 0xA419:   /* GetSoundPreference: get sound preference. */
-	case 0xA41A:   /* SetupSndHeader: setup sound header. */
-	case 0xA41B:   /* SetupAIFFHeader: setup AIFF header. */
-	case 0xA41C:   /* GetCompressionInfo: get compression info. */
-	case 0xA41D:   /* Comp3to1: compress 3 to 1. */
-	case 0xA41E:   /* Exp1to3: expand 1 to 3. */
-	case 0xA41F:   /* Comp6to1: compress 6 to 1. */
-	case 0xA420:   /* Exp1to6: expand 1 to 6. */
-	case 0xA421:   /* SPBVersion: sound input version. */
-	case 0xA422:   /* SPBOpenDevice: open sound input device. */
-	case 0xA423:   /* SPBCloseDevice: close sound input device. */
-	case 0xA424:   /* SPBRecord: record sound. */
-	case 0xA425:   /* SPBPauseRecording: pause recording. */
-	case 0xA426:   /* SPBResumeRecording: resume recording. */
-	case 0xA427:   /* SPBStopRecording: stop recording. */
-	case 0xA428:   /* SPBGetRecordingStatus: get recording status. */
-	case 0xA429:   /* SPBGetDeviceInfo: get device info. */
-	case 0xA42A:   /* SPBSetDeviceInfo: set device info. */
-	case 0xA42B:   /* SPBMillisecondsToBytes: milliseconds to bytes. */
-	case 0xA42C:   /* SPBBytesToMilliseconds: bytes to milliseconds. */
-	case 0xA42D:   /* SPBGetIndexedDevice: get indexed device. */
-	case 0xA42E:   /* SPBSignInDevice: sign in device. */
-	case 0xA42F:   /* SPBSignOutDevice: sign out device. */
-	case 0xA430:   /* SndRecord: record sound. */
+	}
+
+	/* Color QuickDraw traps (CLASSIC: host-owned stubs). */
+	switch (word) {
+	case 0xAA14:   /* RGBForeColor: A0 = RGBColor ptr (red,green,blue as 16-bit). */
+		r->d[0] = 0;   /* noErr: color stored in QD state (not yet rendered) */
+		return 0;
+	case 0xAA15:   /* RGBBackColor: A0 = RGBColor ptr. */
+		r->d[0] = 0;   /* noErr */
+		return 0;
+	case 0xAA16:   /* SetCPixel: stub. */
+	case 0xAA17:   /* GetCPixel: stub. */
+	case 0xAA03:   /* NewPixMap: stub. */
+	case 0xAA04:   /* DisposePixMap: stub. */
+	case 0xAA05:   /* CopyPixMap: stub. */
+	case 0xAA06:   /* SetPortPix: stub. */
+	case 0xAA07:   /* NewPixPat: stub. */
+	case 0xAA08:   /* DisposePixPat: stub. */
+	case 0xAA09:   /* CopyPixPat: stub. */
+	case 0xAA0A:   /* PenPixPat: stub. */
+	case 0xAA0B:   /* BackPixPat: stub. */
+	case 0xAA0C:   /* GetPixPat: stub. */
+	case 0xAA0D:   /* MakeRGBPat: stub. */
+	case 0xAA0E:   /* FillCRect: stub. */
+	case 0xAA0F:   /* FillCOval: stub. */
+	case 0xAA10:   /* FillCRoundRect: stub. */
+	case 0xAA11:   /* FillCArc: stub. */
+	case 0xAA12:   /* FillCRgn: stub. */
+	case 0xAA13:   /* FillCPoly: stub. */
+	case 0xAA18:   /* GetCTable: stub. */
+	case 0xAA19:   /* GetForeColor: stub. */
+	case 0xAA1A:   /* GetBackColor: stub. */
+	case 0xAA1B:   /* GetCCursor: stub. */
+	case 0xAA1C:   /* SetCCursor: stub. */
+	case 0xAA1D:   /* AllocCursor: stub. */
+	case 0xAA1E:   /* GetCIcon: stub. */
+	case 0xAA1F:   /* PlotCIcon: stub. */
+	case 0xAA20:   /* OpenCPicture: stub. */
+	case 0xAA21:   /* OpColor: stub. */
+	case 0xAA22:   /* HiliteColor: stub. */
+	case 0xAA23:   /* CharExtra: stub. */
+	case 0xAA24:   /* DisposeCTable: stub. */
+	case 0xAA25:   /* DisposeCIcon: stub. */
+	case 0xAA26:   /* DisposeCCursor: stub. */
+	case 0xAA28:   /* GetCTSeed: stub. */
+	case 0xAA29:   /* GetDeviceList: stub. */
+	case 0xAA2A:   /* GetMainDevice: stub. */
+	case 0xAA2B:   /* GetNextDevice: stub. */
+	case 0xAA2C:   /* TestDeviceAttribute: stub. */
+	case 0xAA2D:   /* SetDeviceAttribute: stub. */
+	case 0xAA2E:   /* InitGDevice: stub. */
+	case 0xAA2F:   /* NewGDevice: stub. */
 		r->d[0] = 0;   /* noErr */
 		return 0;
 	}

@@ -102,6 +102,32 @@ void classic_carbon_quit_reset(void);
 /* Handle a key event from Carbon: return 1 if Command-Q, 0 otherwise. */
 int classic_carbon_key_down(uint32_t modifiers, uint32_t key_code);
 
+/* ---- Alert Manager ---- */
+
+/* Show a note/caution/stop alert.  `kind` = 0 (note), 1 (caution), 2 (stop).
+   Returns the item hit in *item_out (1 = OK).  Returns 0 on success. */
+int classic_carbon_alert(int kind, uint32_t *item_out);
+
+/* Set the four ParamText substitution strings.  s0-s3 are Pascal string
+   pointers (or 0 for empty).  Returns 0 on success. */
+int classic_carbon_param_text(uint32_t s0, uint32_t s1,
+                              uint32_t s2, uint32_t s3);
+
+/* Play the system error sound.  Returns 0 on success. */
+int classic_carbon_error_sound(void);
+
+/* ---- Standard File Package ---- */
+
+/* Show a standard open file panel via NSOpenPanel.  Returns item hit
+   (1 = Open, 2 = Cancel) in *item_out.  The selected file path (Pascal
+   string) is written to `reply_ptr` if non-zero. */
+int classic_carbon_sf_get_file(uint32_t reply_ptr, uint32_t *item_out);
+
+/* Show a standard save file panel via NSSavePanel.  Returns item hit
+   (1 = Save, 2 = Cancel) in *item_out.  The selected file path (Pascal
+   string) is written to `reply_ptr` if non-zero. */
+int classic_carbon_sf_put_file(uint32_t reply_ptr, uint32_t *item_out);
+
 /* ---- Dialog Manager (Carbon front end) ---- */
 
 /* Create a Carbon window for a classic dialog.  Maps the guest dialog
