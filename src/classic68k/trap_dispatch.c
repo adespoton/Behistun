@@ -183,7 +183,6 @@ static int trap_index_from_word(uint16_t trap_word) {
 static uint16_t normalize_trap(uint16_t w) {
 	switch (w) {
 	/* QuickDraw */
-	case 0xA86E: return 0xA000;  /* InitGraf */
 	case 0xA86F: return 0xA005;  /* OpenPort */
 	case 0xA873: return 0xA006;  /* SetPort */
 	case 0xA874: return 0xA007;  /* GetPort */

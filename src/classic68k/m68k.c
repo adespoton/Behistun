@@ -1304,24 +1304,28 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
                 r->pc = npc;
                 return 0;
             }
-            if (submode == 2) {   /* DBcc Dn, disp: 0101 cc 10 0 reg */
-                /* Decrement Dn, branch if not -1 and condition false. */
-                if (r->d[reg] == 0) {
-                    r->d[reg] = 0xFFFFFFFFu;
-                } else {
-                    r->d[reg]--;
-                }
-                if (r->d[reg] != 0xFFFFFFFFu && !cc_true(r, cc)) {
-                    int16_t dw;
-                    if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
-                    uint32_t target = (uint32_t)((int32_t)(pc + 4) + dw);
-                    if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
-                    r->pc = target;
-                    return 0;
-                }
-                r->pc = npc;
+            /* submode == 2 (DBcc) is handled below with its own mask */
+        }
+        /* DBcc Dn, disp: 0101 cc 10 0 reg */
+        if ((w & 0xF0C0) == 0x5040) {
+            uint32_t cc = (w >> 8) & 0xFu;
+            uint32_t reg = w & 7u;
+            /* Decrement Dn, branch if not -1 and condition false. */
+            if (r->d[reg] == 0) {
+                r->d[reg] = 0xFFFFFFFFu;
+            } else {
+                r->d[reg]--;
+            }
+            if (r->d[reg] != 0xFFFFFFFFu && !cc_true(r, cc)) {
+                int16_t dw;
+                if (read_next16(r, &npc, &dw) != 0) return M68K_EVENT_FAULT;
+                uint32_t target = (uint32_t)((int32_t)(pc + 4) + dw);
+                if (r->addr_mode == M68K_ADDR_24) target &= 0x00FFFFFFu;
+                r->pc = target;
                 return 0;
             }
+            r->pc = npc;
+            return 0;
         }
         /* Unknown Scc/DBcc encoding: skip. */
         r->pc = npc;
