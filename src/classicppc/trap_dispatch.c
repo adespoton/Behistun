@@ -169,6 +169,29 @@ int classicppc_serve_classic_trap(struct classicppc_dispatch_ctx *ctx,
 		r->gpr[3] = 0;
 		r->pc += 4;
 		return 0;
+	case 0xA85F:   /* TextWidth: return approximate text width (gpr[3]). */
+		r->gpr[3] = 0;
+		r->pc += 4;
+		return 0;
+	case 0xA864:   /* DrawText: draw text (gpr[4]=text ptr, gpr[5]=length). */
+		classic_qd_drawtext(r->gpr[4], r->gpr[5], r->pc);
+		r->gpr[3] = 0;
+		r->pc += 4;
+		return 0;
+	case 0xA865:   /* GetFontInfo: return font info record (gpr[4]=ptr). */
+		if (r->gpr[4]) {
+			st16(r->gpr[4], 9);    /* ascent */
+			st16(r->gpr[4] + 2, 2); /* descent */
+			st16(r->gpr[4] + 4, 5); /* widMax */
+			st16(r->gpr[4] + 6, 2); /* leading */
+		}
+		r->gpr[3] = 0;
+		r->pc += 4;
+		return 0;
+	case 0xA884:   /* UncategorizedToolbox: headless stub, noErr. */
+		r->gpr[3] = 0;
+		r->pc += 4;
+		return 0;
 	}
 
 	/* Window Manager traps (CLASSIC: real window records in guest memory

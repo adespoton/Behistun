@@ -230,5 +230,10 @@
 0xAA36	CheckForUniversalAddress	CLASSIC	check if address is universal
 0xA863	DrawChar	CLASSIC	draw character (draw op logged)
 0xA801	SoundDone	CLASSIC	sound done callback (headless stub)
+0xA85F	TextWidth	CLASSIC	return approximate text width
+0xA863	DrawChar	CLASSIC	draw character (draw op logged)
+0xA864	DrawText	CLASSIC	draw text (draw op logged)
+0xA865	GetFontInfo	CLASSIC	font info (default values)
+0xA884	UncategorizedToolbox	CLASSIC	headless stub, noErr
 
 # End of registry
