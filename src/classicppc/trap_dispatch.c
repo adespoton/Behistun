@@ -13,6 +13,7 @@
  */
 #include "trap_dispatch.h"
 #include "ppcx.h"
+#include "classic_pef.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -429,27 +430,35 @@ int classicppc_serve_classic_trap(struct classicppc_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* CFM / Code Fragment Manager traps (CLASSIC: runtime stubs). */
+	/* CFM / Code Fragment Manager traps (CLASSIC: runtime handlers). */
 	switch (word) {
-	case 0xAA30:   /* GetDiskFragment: D0 = flags, A0 = file spec; return noErr. */
-		r->gpr[3] = 0;   /* noErr */
+	case 0xAA30:   /* GetDiskFragment: D0 = flags, A0 = file spec. */
+		classic_cfm_getdiskfragment(&r->gpr[3], &r->gpr[4]);
 		r->pc += 2;
 		return 0;
-	case 0xAA31:   /* GetMemFragment: D0 = flags, A0 = memory address; return noErr. */
+	case 0xAA31:   /* GetMemFragment: D0 = flags, A0 = memory address. */
+		classic_cfm_getmemfragment(&r->gpr[3], &r->gpr[4]);
+		r->pc += 2;
+		return 0;
+	case 0xAA32:   /* PrepareMemFragment: stub. */
 		r->gpr[3] = 0;
 		r->pc += 2;
 		return 0;
-	case 0xAA34:   /* CloseConnection: A0 = connection ID; return noErr. */
-		r->gpr[3] = 0;
-		r->pc += 2;
-		return 0;
-	case 0xAA35:   /* FindSymbol: A0 = symbol name, A1 = connection ID; return noErr. */
+	case 0xAA33:   /* IsMemFragment: stub. */
 		r->gpr[3] = 0;
 		r->gpr[4] = 0;
 		r->pc += 2;
 		return 0;
-	case 0xAA36:   /* CheckForUniversalAddress: A0 = address; return false (0). */
-		r->gpr[3] = 0;
+	case 0xAA34:   /* CloseConnection: A0 = connection ID. */
+		classic_cfm_closeconnection(&r->gpr[3], &r->gpr[4]);
+		r->pc += 2;
+		return 0;
+	case 0xAA35:   /* FindSymbol: A0 = symbol name, A1 = connection ID. */
+		classic_cfm_findsymbol(&r->gpr[3], &r->gpr[4]);
+		r->pc += 2;
+		return 0;
+	case 0xAA36:   /* CheckForUniversalAddress: A0 = address. */
+		classic_cfm_checkforuniversaladdress(&r->gpr[3]);
 		r->pc += 2;
 		return 0;
 	}

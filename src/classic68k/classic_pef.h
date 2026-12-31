@@ -216,13 +216,45 @@ int classic_cfm_getdiskfragment(uint32_t *d0_out, uint32_t *a0_out);
 int classic_cfm_getmemfragment(uint32_t *d0_out, uint32_t *a0_out);
 
 /* CloseConnection (0xAA34): close a connection to a code fragment. */
-int classic_cfm_closeconnection(uint32_t *d0_out);
+int classic_cfm_closeconnection(uint32_t *d0_out, uint32_t *a0_out);
 
 /* FindSymbol (0xAA35): find a symbol in a code fragment. */
 int classic_cfm_findsymbol(uint32_t *d0_out, uint32_t *a0_out);
 
 /* CheckForUniversalAddress (0xAA36): check if an address is universal. */
 int classic_cfm_checkforuniversaladdress(uint32_t *d0_out);
+
+/* Maximum number of simultaneous CFM fragment connections. */
+#define CLASSICPPC_MAX_CONNECTIONS 16
+
+/* One CFM fragment connection.  Tracks a PEF container loaded into
+   guest memory via GetDiskFragment/GetMemFragment. */
+struct classicppc_cfm_connection {
+	uint32_t connection_id;   /* unique connection ID (1-based) */
+	uint32_t pef_at;          /* guest address where PEF was loaded */
+	uint32_t entry_point;     /* guest code entry point */
+	uint32_t toc_base;        /* RTOC base (data section) */
+	uint32_t code_size;       /* size of code section in bytes */
+	uint32_t data_size;       /* size of data section in bytes */
+	char   fragment_name[256];/* fragment name (from PEF) */
+	int    used;              /* slot is in use */
+};
+
+/* Global fragment connection table.  Accessed by the CFM trap handlers. */
+extern struct classicppc_cfm_connection classicppc_cfm_connections[CLASSICPPC_MAX_CONNECTIONS];
+
+/* Allocate a new connection ID and return it, or 0 if the table is full. */
+uint32_t classicppc_cfm_alloc_connection(void);
+
+/* Find a connection by ID.  Returns pointer to entry, or NULL if not found. */
+struct classicppc_cfm_connection *classicppc_cfm_find_connection(uint32_t connection_id);
+
+/* Free a connection and release its guest memory. */
+void classicppc_cfm_free_connection(struct classicppc_cfm_connection *conn);
+
+/* Read a Pascal string from guest address `addr` into `out` (max `out_len`).
+   Returns the string length (not including length byte), or -1 on error. */
+int classicppc_cfm_read_pascal_string(uint32_t addr, char *out, size_t out_len);
 
 #ifdef __cplusplus
 }

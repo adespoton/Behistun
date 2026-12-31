@@ -2972,7 +2972,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->a[0] = 0;
 		return 0;
 	case 0xAA34:   /* CloseConnection: A0 = connection ID. */
-		classic_cfm_closeconnection(&r->d[0]);
+		classic_cfm_closeconnection(&r->d[0], &r->a[0]);
 		return 0;
 	case 0xAA35:   /* FindSymbol: stub. */
 		classic_cfm_findsymbol(&r->d[0], &r->a[0]);

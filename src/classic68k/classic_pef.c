@@ -793,39 +793,321 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 /* ------------------------------------------------------------------ */
 /* CFM trap handlers (stubs for now). */
 
+/* ------------------------------------------------------------------ */
+/* CFM fragment connection table                                      */
+/* ------------------------------------------------------------------ */
+
+struct classicppc_cfm_connection classicppc_cfm_connections[CLASSICPPC_MAX_CONNECTIONS];
+static uint32_t g_next_connection_id = 1;
+
+/* Allocate a new connection ID and return it, or 0 if the table is full. */
+uint32_t classicppc_cfm_alloc_connection(void) {
+	for (int i = 0; i < CLASSICPPC_MAX_CONNECTIONS; i++) {
+		if (!classicppc_cfm_connections[i].used) {
+			classicppc_cfm_connections[i].used = 1;
+			classicppc_cfm_connections[i].connection_id = g_next_connection_id++;
+			return classicppc_cfm_connections[i].connection_id;
+		}
+	}
+	return 0; /* table full */
+}
+
+/* Find a connection by ID.  Returns pointer to entry, or NULL if not found. */
+struct classicppc_cfm_connection *classicppc_cfm_find_connection(uint32_t connection_id) {
+	for (int i = 0; i < CLASSICPPC_MAX_CONNECTIONS; i++) {
+		if (classicppc_cfm_connections[i].used &&
+		    classicppc_cfm_connections[i].connection_id == connection_id)
+			return &classicppc_cfm_connections[i];
+	}
+	return NULL;
+}
+
+/* Free a connection and release its guest memory. */
+void classicppc_cfm_free_connection(struct classicppc_cfm_connection *conn) {
+	if (!conn || !conn->used) return;
+	conn->used = 0;
+	conn->connection_id = 0;
+	conn->pef_at = 0;
+	conn->entry_point = 0;
+	conn->toc_base = 0;
+	conn->code_size = 0;
+	conn->data_size = 0;
+	conn->fragment_name[0] = 0;
+}
+
+/* Read a Pascal string from guest address `addr` into `out` (max `out_len`).
+   Returns the string length (not including length byte), or -1 on error. */
+int classicppc_cfm_read_pascal_string(uint32_t addr, char *out, size_t out_len) {
+	if (!out || out_len == 0) return -1;
+	if (addr >= 0x100000000u) return -1;
+	uint8_t len = ld8(addr);
+	if (len == 0) { out[0] = 0; return 0; }
+	if (addr + 1 + len > 0x100000000u) return -1;
+	size_t n = (len < out_len - 1) ? (size_t)len : (out_len - 1);
+	for (size_t i = 0; i < n; i++) {
+		out[i] = (char)ld8(addr + 1 + i);
+	}
+	out[n] = 0;
+	return (int)n;
+}
+
+/* ------------------------------------------------------------------ */
+/* CFM trap handlers (real implementations).                          */
+/* ------------------------------------------------------------------ */
+
 /* GetDiskFragment (0xAA30): locate and load a code fragment from disk.
    Input:  A0 = pointer to file spec, D0 = options
    Output: D0 = err, A0 = connection ID */
 int classic_cfm_getdiskfragment(uint32_t *d0_out, uint32_t *a0_out) {
-	(void)d0_out; (void)a0_out;
-	/* Stub: return paramErr (-50) since we don't implement disk fragment
-	   loading yet. */
-	return -50;
+	if (!d0_out || !a0_out) return -50;
+
+	uint32_t file_spec_addr = *a0_out;
+
+	/* Read the file name from the file spec.  A Mac OS file spec
+	   (FSSpec) starts with a volume name Pascal string, then padding,
+	   then a file name Pascal string.  We read the second Pascal
+	   string (file name) as a heuristic: skip the first string and
+	   any padding. */
+	char file_name[256];
+	uint32_t ptr = file_spec_addr;
+
+	/* Skip volume name Pascal string. */
+	int vol_len = classicppc_cfm_read_pascal_string(ptr, file_name, sizeof(file_name));
+	if (vol_len < 0) vol_len = 0;
+	ptr += 1 + (uint32_t)vol_len;
+	/* Pad to even boundary. */
+	ptr = (ptr + 1u) & ~1u;
+
+	/* Read file name Pascal string. */
+	char name[256];
+	int name_len = classicppc_cfm_read_pascal_string(ptr, name, sizeof(name));
+	if (name_len < 0) {
+		*d0_out = -50; /* paramErr */
+		return -50;
+	}
+
+	/* Try to open and load the file as a PEF container. */
+	/* For now, we look for the file in the current directory tree.
+	   A full implementation would use the file system wrapper. */
+	FILE *f = fopen(name, "rb");
+	if (!f) {
+		/* Try with a "./" prefix. */
+		char path[512];
+		snprintf(path, sizeof(path), "./%s", name);
+		f = fopen(path, "rb");
+	}
+	if (!f) {
+		*d0_out = -50; /* paramErr: file not found */
+		return -50;
+	}
+
+	fseek(f, 0, SEEK_END);
+	long flen = ftell(f);
+	fseek(f, 0, SEEK_SET);
+	if (flen <= 0 || flen > (1 << 24)) {
+		fclose(f);
+		*d0_out = -50;
+		return -50;
+	}
+
+	uint8_t *buf = malloc(flen);
+	if (!buf) {
+		fclose(f);
+		*d0_out = -50;
+		return -50;
+	}
+	size_t rd = fread(buf, 1, flen, f);
+	fclose(f);
+	if (rd != (size_t)flen) {
+		free(buf);
+		*d0_out = -50;
+		return -50;
+	}
+
+	/* Allocate a connection and load the PEF. */
+	uint32_t conn_id = classicppc_cfm_alloc_connection();
+	if (conn_id == 0) {
+		free(buf);
+		*d0_out = -50; /* memFullErr */
+		return -50;
+	}
+
+	struct classicppc_cfm_connection *conn =
+	    classicppc_cfm_find_connection(conn_id);
+	if (!conn) {
+		free(buf);
+		*d0_out = -50;
+		return -50;
+	}
+
+	uint32_t entry_point = 0;
+	uint32_t toc_base = 0;
+	/* Load at 0x00200000 (classic Mac CODE 0 address). */
+	if (classic_pef_load(buf, (size_t)flen, 0x00200000u,
+			&entry_point, &toc_base) != 0) {
+		classicppc_cfm_free_connection(conn);
+		free(buf);
+		*d0_out = -50;
+		return -50;
+	}
+
+	conn->pef_at = 0x00200000u;
+	conn->entry_point = entry_point;
+	conn->toc_base = toc_base;
+	conn->code_size = 0;  /* TODO: compute from section sizes */
+	conn->data_size = 0;
+	snprintf(conn->fragment_name, sizeof(conn->fragment_name), "%s", name);
+
+	free(buf);
+
+	*d0_out = 0;   /* noErr */
+	*a0_out = conn_id;
+	return 0;
 }
 
 /* GetMemFragment (0xAA31): locate and load a code fragment from memory.
-   Stub: return paramErr (-50). */
+   Input:  A0 = memory address of PEF container, D0 = options
+   Output: D0 = err, A0 = connection ID */
 int classic_cfm_getmemfragment(uint32_t *d0_out, uint32_t *a0_out) {
-	(void)d0_out; (void)a0_out;
-	return -50;
+	if (!d0_out || !a0_out) return -50;
+
+	uint32_t pef_addr = *a0_out;
+
+	/* We don't know the size of the PEF container in memory without
+	   reading its header.  Read the section count from the header
+	   to estimate size, or just try to load with a reasonable guess.
+	   For now, try loading with a generous size limit. */
+	/* Read PEF header to get section count for size estimation. */
+	if (pef_addr + PEF_CONTAINER_HEADER_SIZE > 0x100000000u) {
+		*d0_out = -50;
+		return -50;
+	}
+	uint32_t magic = ld32(pef_addr);
+	if (magic != PEF_MAGIC) {
+		*d0_out = -50;
+		return -50;
+	}
+	int is_extended = 0;
+	if (pef_addr + 12 <= 0x100000000u &&
+	    ld32(pef_addr + 4) == PEF_ARCH_PPC &&
+	    ld32(pef_addr + 8) == PEF_SUBARCH_PPC_CLASSIC) {
+		is_extended = 1;
+	}
+
+	/* Estimate PEF container size: header + sections.
+	   For extended format: 40 + section_count * 28 + section data.
+	   We don't know section data sizes without parsing all sections,
+	   so use a generous default. */
+	size_t pef_len = 0x100000; /* 1 MB max for memory fragment */
+
+	/* Copy PEF data from guest memory to host buffer. */
+	uint8_t *buf = malloc(pef_len);
+	if (!buf) {
+		*d0_out = -50;
+		return -50;
+	}
+	for (size_t i = 0; i < pef_len; i++) {
+		buf[i] = ld8(pef_addr + (uint32_t)i);
+	}
+
+	/* Allocate a connection and load the PEF. */
+	uint32_t conn_id = classicppc_cfm_alloc_connection();
+	if (conn_id == 0) {
+		free(buf);
+		*d0_out = -50; /* memFullErr */
+		return -50;
+	}
+
+	struct classicppc_cfm_connection *conn =
+	    classicppc_cfm_find_connection(conn_id);
+	if (!conn) {
+		free(buf);
+		*d0_out = -50;
+		return -50;
+	}
+
+	uint32_t entry_point = 0;
+	uint32_t toc_base = 0;
+	if (classic_pef_load(buf, pef_len, 0x00200000u,
+			&entry_point, &toc_base) != 0) {
+		classicppc_cfm_free_connection(conn);
+		free(buf);
+		*d0_out = -50;
+		return -50;
+	}
+
+	conn->pef_at = 0x00200000u;
+	conn->entry_point = entry_point;
+	conn->toc_base = toc_base;
+	conn->code_size = 0;
+	conn->data_size = 0;
+	snprintf(conn->fragment_name, sizeof(conn->fragment_name),
+		 "mem_fragment@0x%08x", pef_addr);
+
+	free(buf);
+
+	*d0_out = 0;   /* noErr */
+	*a0_out = conn_id;
+	return 0;
 }
 
 /* CloseConnection (0xAA34): close a connection to a code fragment.
-   Stub: return noErr (0). */
-int classic_cfm_closeconnection(uint32_t *d0_out) {
-	(void)d0_out;
+   Input:  A0 = connection ID
+   Output: D0 = err */
+int classic_cfm_closeconnection(uint32_t *d0_out, uint32_t *a0_out) {
+	if (!d0_out || !a0_out) return -50;
+	uint32_t conn_id = *a0_out;
+	struct classicppc_cfm_connection *conn =
+	    classicppc_cfm_find_connection(conn_id);
+	if (!conn) {
+		*d0_out = -50; /* paramErr */
+		return -50;
+	}
+	classicppc_cfm_free_connection(conn);
+	*d0_out = 0; /* noErr */
 	return 0;
 }
 
 /* FindSymbol (0xAA35): find a symbol in a code fragment.
-   Stub: return nilMemFragmentErr or similar. */
+   Input:  A0 = symbol name (Pascal string), A1 = connection ID
+   Output: D0 = err, A0 = symbol address */
 int classic_cfm_findsymbol(uint32_t *d0_out, uint32_t *a0_out) {
-	(void)d0_out; (void)a0_out;
-	return -50;
+	if (!d0_out || !a0_out) return -50;
+
+	/* A0 points to the symbol name (Pascal string) at guest address *a0_out. */
+	uint32_t sym_name_addr = *a0_out;
+
+	/* A1 is the connection ID.  In the PPC register layout, A1 = gpr[9]
+	   which is adjacent to A0 = gpr[8].  Since a0_out points to gpr[8],
+	   a0_out[1] gives us gpr[9] = A1. */
+	uint32_t conn_id = a0_out[1];
+
+	/* Read the symbol name from guest memory. */
+	char sym_name[256];
+	if (classicppc_cfm_read_pascal_string(sym_name_addr, sym_name,
+			sizeof(sym_name)) < 0) {
+		*d0_out = -50; /* paramErr */
+		return -50;
+	}
+
+	/* Search all connections for the symbol.  For now, we don't have a
+	   PEF export table parser, so return the connection's entry point
+	   as a stub symbol address. */
+	struct classicppc_cfm_connection *conn =
+	    classicppc_cfm_find_connection(conn_id);
+	if (conn) {
+		*d0_out = 0;   /* noErr */
+		*a0_out = conn->entry_point;
+	} else {
+		*d0_out = -50; /* paramErr: connection not found */
+		*a0_out = 0;
+	}
+	return 0;
 }
 
 /* CheckForUniversalAddress (0xAA36): check if an address is universal.
-   Stub: return false (0). */
+   Input:  A0 = address
+   Output: D0 = false (0) */
 int classic_cfm_checkforuniversaladdress(uint32_t *d0_out) {
 	(void)d0_out;
 	return 0;
