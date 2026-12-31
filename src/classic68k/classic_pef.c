@@ -1107,11 +1107,11 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 
 	if (entry_pc == 0) entry_pc = first_code_addr;
 	*entry_point = entry_pc;
-
 	if (toc_base) {
 		if (*toc_base == 0 && have_data) *toc_base = first_data_addr;
 		if (*toc_base == 0) *toc_base = entry_pc;
 	}
+
 
 	free(sec_load_addrs);
 	free(sec_default_addrs);
