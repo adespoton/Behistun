@@ -30,6 +30,8 @@ clang $CFLAGS -c $ROOT/src/classicppc/trap_dispatch.c \
     -o tests/classicppc/build/trap_dispatch.o
 clang $CFLAGS -c $ROOT/src/classicppc/trap_registry.c \
     -o tests/classicppc/build/trap_registry.o
+clang $CFLAGS -c $ROOT/src/classicppc/classicppc_bridge.c \
+    -o tests/classicppc/build/classicppc_bridge.o
 clang $CFLAGS -c $ROOT/src/classicppc/classicppc_mem.c \
     -o tests/classicppc/build/classicppc_mem.o
 
@@ -49,6 +51,25 @@ clang $CFLAGS -c $ROOT/src/classic68k/resource_fork.c \
 clang $CFLAGS -c $ROOT/src/classic68k/lowmem.c \
     -o tests/classicppc/build/lowmem.o
 
+# classic68k trap dispatch support (needed by PPC->68k bridge).
+# Compile with classic68k include path first so "trap_dispatch.h" resolves
+# to classic68k's version (not classicppc's).
+CLASSIC68K_CFLAGS="-arch arm64 -mmacosx-version-min=11.0 -O2 -g -std=gnu11 -ffp-model=strict \
+  -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+  -I$ROOT/src/classic68k -I$ROOT/src/classicppc -I$TRANS/src"
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/trap_dispatch.c \
+    -o tests/classicppc/build/classic68k_trap_dispatch.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_run.c \
+    -o tests/classicppc/build/classic68k_classic_run.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic.c \
+    -o tests/classicppc/build/classic68k_classic.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/trap_registry.c \
+    -o tests/classicppc/build/classic68k_trap_registry.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/m68k.c \
+    -o tests/classicppc/build/classic68k_m68k.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/a5world.c \
+    -o tests/classicppc/build/classic68k_a5world.o
+
 # Copy trap registry so it can be found at runtime.
 cp $ROOT/src/classicppc/traps.tsv tests/classicppc/build/traps.tsv
 
@@ -64,6 +85,7 @@ clang -arch arm64 -o tests/classicppc/build/test_classicppc \
   tests/classicppc/build/trap_dispatch.o \
   tests/classicppc/build/trap_registry.o \
   tests/classicppc/build/classicppc_mem.o \
+  tests/classicppc/build/classicppc_bridge.o \
   tests/classicppc/build/classic_mem.o \
   tests/classicppc/build/classic_res.o \
   tests/classicppc/build/classic_qd.o \
@@ -71,6 +93,12 @@ clang -arch arm64 -o tests/classicppc/build/test_classicppc \
   tests/classicppc/build/classic_pef.o \
   tests/classicppc/build/resource_fork.o \
   tests/classicppc/build/lowmem.o \
+  tests/classicppc/build/classic68k_trap_dispatch.o \
+  tests/classicppc/build/classic68k_classic_run.o \
+  tests/classicppc/build/classic68k_classic.o \
+  tests/classicppc/build/classic68k_trap_registry.o \
+  tests/classicppc/build/classic68k_m68k.o \
+  tests/classicppc/build/classic68k_a5world.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 

@@ -15,6 +15,7 @@
 #include "ppcx.h"
 #include "classic_pef.h"
 #include "classic_qd.h"
+#include "classicppc_bridge.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -496,7 +497,15 @@ int classicppc_serve_classic_trap(struct classicppc_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* Unimplemented trap. */
+	/* Not handled by any PPC-specific handler: bridge to the 68k trap
+	   dispatcher so PPC code can use 68k trap implementations (FSWrite,
+	   GetResource, CopyBits, etc.) without duplicating them. */
+	if (classicppc_bridge_to_68k(ctx->cpu, word, result) == 0) {
+		fprintf(stderr, "[TRAP] 0x%04x bridged to 68k pc=$%08x\n",
+			word, ctx->cpu->pc);
+		return 0;
+	}
+	/* Bridge also failed: fall through to unimplemented. */
 	return classicppc_trap_unimplemented(ctx, word, result);
 }
 
@@ -514,6 +523,16 @@ int classicppc_forward_darling_trap(struct classicppc_dispatch_ctx *ctx,
 int classicppc_trap_unimplemented(struct classicppc_dispatch_ctx *ctx,
 	uint16_t trap_word, enum classicppc_dispatch_result *result)
 {
+	/* Before giving up, try bridging to the 68k trap dispatcher.
+	   This covers traps not in the PPC registry and traps with
+	   TODO/ABSENT/UNSUPPORTED status that the 68k dispatcher may serve. */
+	if (classicppc_bridge_to_68k(ctx->cpu, trap_word, result) == 0) {
+		fprintf(stderr, "[TRAP] 0x%04x bridged to 68k pc=$%08x\n",
+			trap_word, ctx->cpu->pc);
+		return 0;
+	}
+
+	/* Bridge also failed: return unimpErr (-4). */
 	fprintf(stderr, "[TRAP] 0x%04x (unimplemented) pc=$%08x toc=$%08x\n",
 		trap_word, ctx->cpu->pc, ctx->cpu->gpr[2]);
 	ctx->cpu->gpr[3] = CLASSICPPC_UNIMP_ERR;
