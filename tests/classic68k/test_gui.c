@@ -38,13 +38,13 @@ static int g_failures = 0;
 
 static uint32_t emit16(uint32_t addr, uint16_t w) { st16(addr, w); return addr + 2; }
 static uint32_t emit32(uint32_t addr, uint32_t v) { st32(addr, v); return addr + 4; }
-/* MOVE.L #imm,D0  = 203C <long> */
-static uint32_t move_imm_d0(uint32_t a, uint32_t v) { return emit32(emit16(a, 0x203Cu), v); }
-/* MOVEA.L #imm,A0 = 207C <long> */
-static uint32_t move_imm_a0(uint32_t a, uint32_t v) { return emit32(emit16(a, 0x207Cu), v); }
-/* MOVE.L A0,D0 = 2008 ; MOVE.L A0,D1 = 2208 */
-static uint32_t move_a0_d0(uint32_t a) { return emit16(a, 0x2008u); }
-static uint32_t move_a0_d1(uint32_t a) { return emit16(a, 0x2208u); }
+/* MOVE.L #imm,D0  = 2F00 <long> */
+static uint32_t move_imm_d0(uint32_t a, uint32_t v) { return emit32(emit16(a, 0x2F00u), v); }
+/* MOVE.L #imm,A0  = 2F10 <long> */
+static uint32_t move_imm_a0(uint32_t a, uint32_t v) { return emit32(emit16(a, 0x2F10u), v); }
+/* MOVE.L A0,D0 = 2108 ; MOVE.L A0,D1 = 2109 */
+static uint32_t move_a0_d0(uint32_t a) { return emit16(a, 0x2108u); }
+static uint32_t move_a0_d1(uint32_t a) { return emit16(a, 0x2109u); }
 static uint32_t trap(uint32_t a, uint16_t w) { return emit16(a, w); }
 
 /* Background thread that posts a real Command-Q key event after a short delay. */

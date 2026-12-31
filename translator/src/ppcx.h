@@ -104,12 +104,26 @@ typedef struct cpu {
     u32 setst_regs[42];                            /* (PPC_THREAD_STATE: srr0 srr1 r0-r31 cr xer lr ctr mq vrsave) */
     volatile int insc;                             /* in a system call (sys.c): its registers are all in here */
     volatile int susp_req, parked, hsusp, susp_counted;   /* thread_suspend from another guest thread (mach.c, sig.c) */
+    uint32_t trap_word;                                        /* A-line trap word (set when stop is due to a trap) */
 } cpu_t;
+
+/* PPC event kinds. */
+#define CPU_EVENT_BRIDGE   1   /* A-line trap: bridge to trap dispatcher */
+#define CPU_EVENT_HALT     2   /* halt instruction */
+#define CPU_EVENT_POLL     4   /* poll between instruction slices */
+#define CPU_EVENT_FAULT    8   /* memory fault */
+
+#define CPU_EVENT_KIND(ev)   ((ev) & 0xF)
+#define CPU_EVENT_ARG(ev)    ((ev) >> 4)
 
 void cpu_run(cpu_t *c);
 void cpu_run_until(cpu_t *c, int depth);           /* the run loop while c->nest >= depth (0: until stop), signals delivered */
 cpu_t *cpu_current(void);                          /* this thread's guest cpu (0 if none) */
 int cpu_step(cpu_t *c);                            /* one instruction; 0 to go on */
+uint32_t cpu_event_kind(uint32_t ev);              /* extract event kind from event value */
+uint32_t cpu_event_arg(uint32_t ev);               /* extract trap word from event value */
+const char *cpu_disasm_op(u32 insn);              /* the instruction's mnemonic class (diagnostics) */
+void cpu_dump(cpu_t *c, FILE *f);
 const char *cpu_disasm_op(u32 insn);              /* the instruction's mnemonic class (diagnostics) */
 void cpu_dump(cpu_t *c, FILE *f);
 

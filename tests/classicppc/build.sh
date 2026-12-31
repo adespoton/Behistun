@@ -1,0 +1,74 @@
+#!/bin/bash
+# build.sh - build the classicppc tests.
+# Links against translator/build/lib/libppx.a (ppcx without main) and src/classicppc + src/classic68k.
+set -e
+cd "$(dirname "$0")/../.."   # repository root
+ROOT=$PWD
+TRANS=$ROOT/translator
+SDK="-F$(xcrun --show-sdk-path)/System/Library/Frameworks/OpenDirectory.framework/Frameworks"
+FRAMEWORKS="-framework CoreFoundation -framework CoreGraphics -framework IOSurface \
+  -framework Security -framework IOKit -framework SystemConfiguration -framework CoreText \
+  -framework OpenGL -framework AudioUnit -framework CoreAudio -framework AudioToolbox \
+  -framework CoreMIDI -framework OpenDirectory -framework CoreServices -framework ApplicationServices -framework Carbon -framework Cocoa \
+  -lobjc -lffi"
+CFLAGS="-arch arm64 -mmacosx-version-min=11.0 -O2 -g -std=gnu11 -ffp-model=strict \
+  -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare \
+  -I$TRANS/src -I$ROOT/src/classicppc -I$ROOT/src/classic68k"
+
+mkdir -p tests/classicppc/build
+
+# ClassicPPC objects.
+clang $CFLAGS -c $ROOT/src/classicppc/classicppc.c \
+    -o tests/classicppc/build/classicppc.o
+clang $CFLAGS -c $ROOT/src/classicppc/classicppc_run.c \
+    -o tests/classicppc/build/classicppc_run.o
+clang $CFLAGS -c $ROOT/src/classicppc/classic_ppc.c \
+    -o tests/classicppc/build/classic_ppc.o
+clang $CFLAGS -c $ROOT/src/classicppc/a5world.c \
+    -o tests/classicppc/build/a5world.o
+clang $CFLAGS -c $ROOT/src/classicppc/trap_dispatch.c \
+    -o tests/classicppc/build/trap_dispatch.o
+clang $CFLAGS -c $ROOT/src/classicppc/trap_registry.c \
+    -o tests/classicppc/build/trap_registry.o
+clang $CFLAGS -c $ROOT/src/classicppc/classicppc_mem.c \
+    -o tests/classicppc/build/classicppc_mem.o
+
+# Reuse classic68k object files (CPU-agnostic code).
+clang $CFLAGS -c $ROOT/src/classic68k/classic_mem.c \
+    -o tests/classicppc/build/classic_mem.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_res.c \
+    -o tests/classicppc/build/classic_res.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_qd.c \
+    -o tests/classicppc/build/classic_qd.o
+clang $CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_carbon.m \
+    -o tests/classicppc/build/classic_carbon.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_pef.c \
+    -o tests/classicppc/build/classic_pef.o
+clang $CFLAGS -c $ROOT/src/classic68k/resource_fork.c \
+    -o tests/classicppc/build/resource_fork.o
+clang $CFLAGS -c $ROOT/src/classic68k/lowmem.c \
+    -o tests/classicppc/build/lowmem.o
+
+# Phase 1 proof of concept: basic launch of a PPC app.
+clang $CFLAGS -c tests/classicppc/test_classicppc.c \
+    -o tests/classicppc/build/test_classicppc.o
+clang -arch arm64 -o tests/classicppc/build/test_classicppc \
+  tests/classicppc/build/test_classicppc.o \
+  tests/classicppc/build/classicppc.o \
+  tests/classicppc/build/classicppc_run.o \
+  tests/classicppc/build/classic_ppc.o \
+  tests/classicppc/build/a5world.o \
+  tests/classicppc/build/trap_dispatch.o \
+  tests/classicppc/build/trap_registry.o \
+  tests/classicppc/build/classicppc_mem.o \
+  tests/classicppc/build/classic_mem.o \
+  tests/classicppc/build/classic_res.o \
+  tests/classicppc/build/classic_qd.o \
+  tests/classicppc/build/classic_carbon.o \
+  tests/classicppc/build/classic_pef.o \
+  tests/classicppc/build/resource_fork.o \
+  tests/classicppc/build/lowmem.o \
+  $TRANS/build/lib/libppx.a \
+  $SDK $FRAMEWORKS
+
+echo "built tests/classicppc/build/test_classicppc"

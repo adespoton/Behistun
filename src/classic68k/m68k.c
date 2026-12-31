@@ -432,8 +432,7 @@ static int cc_true(m68k_regs_t *r, uint32_t cc) {
    destination EA in bits 8-6 (mode), 11-9 (reg). */
 static uint32_t exec_move(m68k_regs_t *r, uint16_t w, uint32_t size, uint32_t pc) {
     uint32_t npc = pc + 2;
-    /* MOVE <ea>,<ea>: src mode/reg = bits 11-6, dst mode/reg = bits 5-0
-       (Real 68000 encoding: src mode/reg in bits 11-9/8-6, dst mode/reg in bits 5-3/2-0) */
+    /* MOVE <ea>,<ea>: src mode/reg = bits 11-6, dst mode/reg = bits 5-0 */
     uint32_t src_mode = (w >> 9) & 7u;   /* bits 11-9 = source mode */
     uint32_t src_reg = (w >> 6) & 7u;    /* bits 8-6 = source register */
     uint32_t src_ea = (src_mode << 3) | src_reg;

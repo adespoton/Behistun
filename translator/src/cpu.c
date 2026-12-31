@@ -653,6 +653,13 @@ int cpu_step(cpu_t *c) {
 static int cpu_step1(cpu_t *c, u32 insn, u32 npc, u32 op) {
     u32 ea, r;
     if (g_trace >= 3) fprintf(stderr, "%08x: %08x\n", c->pc, insn);
+    /* A-line trap (0xAxxx): bits 28-31 = 1010.  Stop and let the host
+       dispatch the trap. */
+    if ((insn >> 28) == 0xA) {
+        c->trap_word = insn & 0xFFFFu;
+        c->stop = 1;
+        return 0;
+    }
     switch (op) {
     case 1:                                         /* host call (our commpage routines) */
         {   u32 pc0 = c->pc, n = insn & 0x3ffffff;
@@ -879,6 +886,14 @@ void cpu_dump(cpu_t *c, FILE *f) {
     int k;
     fprintf(f, "pc %08x lr %08x ctr %08x cr %08x xer %08x fpscr %08x (%llu instructions)\n", c->pc, c->lr, c->ctr, c->cr, c->xer, c->fpscr, (unsigned long long)c->ninsn);
     for (k = 0; k < 32; k++) fprintf(f, "r%-2d %08x%s", k, c->gpr[k], (k & 7) == 7 ? "\n" : "  ");
+}
+
+uint32_t cpu_event_kind(uint32_t ev) {
+    return ev & 0xF;
+}
+
+uint32_t cpu_event_arg(uint32_t ev) {
+    return ev >> 4;
 }
 
 void fatal(cpu_t *c, const char *fmt, ...) {

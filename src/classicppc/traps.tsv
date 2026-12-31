@@ -1,0 +1,234 @@
+# classicppc trap registry (Phase 5)
+# Tab-separated: word  name  status  note
+# status: CLASSIC | DARLING | TODO | ABSENT | UNSUPPORTED
+#
+# CLASSIC  = served by the classic runtime itself (Memory Manager,
+#            Segment Loader, low-memory globals, A5 world, jump table)
+# DARLING  = forwarded through a verified translated 10.6 PPC API
+# TODO     = exists on the target system but not yet served; returns
+#            unimpErr (-4) via a reporting stub
+# ABSENT   - does not exist on the target system; shares _Unimplemented
+# UNSUPPORTED= Behistun-specific: deterministic error, no silent fallback
+
+# Trap Manager address calls (all CLASSIC: implemented by the runtime)
+0xA015	GetToolTrapAddress	CLASSIC	reads the Toolbox trap table
+0xA017	GetOSTrapAddress	CLASSIC	reads the OS trap table
+0xA01D	SetToolTrapAddress	CLASSIC	writes the Toolbox trap table
+0xA01E	SetTrapAddress	CLASSIC	writes the Toolbox trap table
+0xA01F	SetOSTrapAddress	CLASSIC	writes the OS trap table
+
+# Segment Loader (all CLASSIC: implemented by the runtime)
+0xA9F0	LoadSeg	CLASSIC	loads a CODE segment by ID
+0xA9F1	UnloadSeg	CLASSIC	unloads a CODE segment by ID
+0xA9F4	ExitToShell	CLASSIC	clean application exit; ends the PPC run
+0xA9F5	GetAppParms	CLASSIC	returns application parameters
+0xA9F6	InitUtil	CLASSIC	parameter RAM valid; noErr
+
+# Queue manipulation (CLASSIC: walks queues in guest memory)
+0xA02E	Dequeue	CLASSIC	removes an entry from a queue
+0xA02F	Enqueue	CLASSIC	inserts an entry into a queue
+
+# Clock / parameter RAM (CLASSIC: host-owned, no changes)
+0xA05C	SetDateTime	CLASSIC	sets system time; host-owned, no effect
+0xA05D	WriteParam	CLASSIC	writes parameter RAM; host-owned, no effect
+0xA05E	FlushCodeCache	CLASSIC	no-op on interpreter (no caches)
+0xA05F	SwapMMUMode	CLASSIC	returns current mode; no switch
+
+# Memory Manager (CLASSIC: over the application zone, see classic_mem)
+0xA07D	NewPtr	CLASSIC	allocates a pointer in the application zone
+0xA07E	DisposePtr	CLASSIC	disposes a pointer
+0xA07F	NewPtrClear	CLASSIC	allocates and clears a pointer
+0xA060	HLock	CLASSIC	locks a handle
+0xA061	HUnlock	CLASSIC	unlocks a handle
+0xA9E2	NewHandle	CLASSIC	allocates a relocatable block
+0xA9E3	DisposeHandle	CLASSIC	disposes a handle
+0xA9E4	GetHandleSize	CLASSIC	returns handle size
+0xA025	GetHandleSize	CLASSIC	old-style GetHandleSize trap word
+0xA9E5	SetHandleSize	CLASSIC	sets handle size
+0xA9E7	EmptyHandle	CLASSIC	empties a handle
+
+# QuickDraw traps (CLASSIC: headless drawing, port management)
+0xA000	InitGraf	CLASSIC	initializes QuickDraw globals
+0xA001	GetNextEvent	CLASSIC	returns next event from queue
+0xA005	OpenPort	CLASSIC	opens a graphics port
+0xA006	SetPort	CLASSIC	sets the current port
+0xA007	GetPort	CLASSIC	returns current port
+0xA009	PortSize	CLASSIC	sets port size
+0xA00A	MovePortTo	CLASSIC	moves port origin
+0xA00B	SetOrigin	CLASSIC	changes port origin
+0xA00C	InitPort	CLASSIC	initializes a port
+0xA00D	ClosePort	CLASSIC	closes a port
+0xA00E	KillPicture	CLASSIC	destroys a picture
+0xA00F	DrawString	CLASSIC	draws a Pascal string
+0xA010	EventAvail	CLASSIC	checks for event without removing
+0xA011	WaitNextEvent	CLASSIC	waits for event (returns nullEvent)
+0xA012	GetMouse	CLASSIC	returns mouse position
+0xA014	GetDblTime	CLASSIC	returns double-click time
+0xA016	TickCount	CLASSIC	returns current tick count
+0xA01E	SetPt	CLASSIC	sets a point value
+0xA01F	PtInRect	CLASSIC	tests if point in rect
+0xA020	Pt2Rect	CLASSIC	makes rect from two points
+0xA021	RectInRect	CLASSIC	tests rect in rect
+0xA022	EmptyRect	CLASSIC	tests if rect empty
+0xA023	FillRect	CLASSIC	fills a rectangle
+0xA024	FrameRect	CLASSIC	frames a rectangle
+0xA025	PaintRect	CLASSIC	paints a rectangle
+0xA026	EraseRect	CLASSIC	erases a rectangle
+0xA027	InvertRect	CLASSIC	inverts a rectangle
+0xA028	FillRoundRect	CLASSIC	fills rounded rectangle
+0xA029	FrameRoundRect	CLASSIC	frames rounded rectangle
+0xA02A	PaintRoundRect	CLASSIC	paints rounded rectangle
+0xA02B	EraseRoundRect	CLASSIC	erases rounded rectangle
+0xA02C	InvertRoundRect	CLASSIC	inverts rounded rectangle
+0xA02D	FillOval	CLASSIC	fills an oval
+0xA02E	FrameOval	CLASSIC	frames an oval
+0xA02F	PaintOval	CLASSIC	paints an oval
+0xA030	EraseOval	CLASSIC	erases an oval
+0xA031	InvertOval	CLASSIC	inverts an oval
+0xA032	FillArc	CLASSIC	fills an arc
+0xA033	FrameArc	CLASSIC	frames an arc
+0xA034	PaintArc	CLASSIC	paints an arc
+0xA035	EraseArc	CLASSIC	erases an arc
+0xA036	InvertArc	CLASSIC	inverts an arc
+0xA037	FillPoly	CLASSIC	fills a polygon
+0xA038	FramePoly	CLASSIC	frames a polygon
+0xA039	PaintPoly	CLASSIC	paints a polygon
+0xA03A	ErasePoly	CLASSIC	erases a polygon
+0xA03B	InvertPoly	CLASSIC	inverts a polygon
+0xA03C	FillRgn	CLASSIC	fills a region
+0xA03D	FrameRgn	CLASSIC	frames a region
+0xA03E	PaintRgn	CLASSIC	paints a region
+0xA03F	EraseRgn	CLASSIC	erases a region
+0xA040	InvertRgn	CLASSIC	inverts a region
+0xA041	FillRgn	CLASSIC	fills a region (dup)
+0xA042	FrameRgn	CLASSIC	frames a region (dup)
+0xA043	PaintRgn	CLASSIC	paints a region (dup)
+0xA044	EraseRgn	CLASSIC	erases a region (dup)
+0xA045	InvertRgn	CLASSIC	inverts a region (dup)
+0xA046	ScrollRect	CLASSIC	scrolls rectangle
+0xA047	CopyBits	CLASSIC	copies bits
+0xA048	CopyMask	CLASSIC	copies mask
+0xA049	CalcMask	CLASSIC	calculates mask
+0xA04A	SeedFill	CLASSIC	seed fill
+0xA04B	CopyPixels	CLASSIC	copies pixels
+
+# Window Manager traps
+0xA04E	NewWindow	CLASSIC	creates a window
+0xA04F	DisposeWindow	CLASSIC	disposes a window
+0xA050	ShowWindow	CLASSIC	makes window visible
+0xA051	HideWindow	CLASSIC	hides a window
+0xA052	SelectWindow	CLASSIC	makes window active
+0xA053	SendBehind	CLASSIC	sends window behind another
+0xA054	HiliteWindow	CLASSIC	highlights/unhighlights window
+0xA055	DrawGrowIcon	CLASSIC	draws grow icon
+0xA056	SetWTitle	CLASSIC	sets window title
+0xA057	GetWTitle	CLASSIC	gets window title
+0xA058	GetNewWindow	CLASSIC	creates window from WIND resource
+0xA059	ShowHide	CLASSIC	shows/hides window
+0xA05A	WindowSize	CLASSIC	changes window size
+
+# Menu Manager traps
+0xA05B	NewMenu	CLASSIC	creates a menu
+0xA05C	DisposeMenu	CLASSIC	disposes a menu
+0xA05D	CalcMenuSize	CLASSIC	calculates menu size
+0xA05E	DrawMenuBar	CLASSIC	draws menu bar
+0xA05F	SetMenuBar	CLASSIC	sets menu bar
+0xA060	GetMenuBar	CLASSIC	gets menu bar
+0xA061	InsertMenu	CLASSIC	inserts menu into bar
+0xA062	DeleteMenu	CLASSIC	deletes menu from bar
+0xA063	AppendMenu	CLASSIC	appends item to menu
+0xA064	AddResMenu	CLASSIC	appends resources to menu
+0xA065	EnableItem	CLASSIC	enables menu item
+0xA066	DisableItem	CLASSIC	disables menu item
+0xA067	SetItem	CLASSIC	sets menu item
+0xA068	GetItem	CLASSIC	gets menu item
+0xA069	SetItemIcon	CLASSIC	sets menu item icon
+0xA06A	SetItemStyle	CLASSIC	sets menu item style
+0xA06B	SetItemMark	CLASSIC	sets item mark
+0xA06C	GetItemMark	CLASSIC	gets item mark
+0xA06D	SetItemFlag	CLASSIC	sets item flag
+0xA06E	GetItemFlag	CLASSIC	gets item flag
+0xA06F	FindMenuItem	CLASSIC	finds menu item
+0xA070	PopupMenuSelect	CLASSIC	selects popup menu item
+
+# Dialog Manager traps
+0xA071	GetNewDialog	CLASSIC	creates dialog from DLOG
+0xA072	NewDialog	CLASSIC	creates dialog programmatically
+0xA073	DisposDialog	CLASSIC	disposes dialog
+0xA074	DrawDialog	CLASSIC	draws a dialog
+0xA075	DrawOneDialogItem	CLASSIC	draws one dialog item
+0xA076	ModalDialog	CLASSIC	runs modal dialog loop
+0xA077	IsDialogEvent	CLASSIC	checks dialog event
+0xA078	DialogSelect	CLASSIC	handles dialog events
+0xA079	EditDialogText	CLASSIC	edits dialog text
+0xA07A	GetDialogItem	CLASSIC	returns dialog item
+0xA07B	SetDialogItem	CLASSIC	sets dialog item
+0xA07C	FindDialogItem	CLASSIC	finds dialog item
+
+# Control Manager traps
+0xA07D	NewControl	CLASSIC	creates control
+0xA07E	DisposeControl	CLASSIC	disposes control
+0xA07F	KillControls	CLASSIC	disposes all controls
+0xA080	ShowControl	CLASSIC	shows control
+0xA081	HideControl	CLASSIC	hides control
+0xA082	HiliteControl	CLASSIC	highlights control
+0xA083	SetControlValue	CLASSIC	sets control value
+0xA084	GetControlValue	CLASSIC	gets control value
+0xA085	SetControlMin	CLASSIC	sets control minimum
+0xA086	GetControlMin	CLASSIC	gets control minimum
+0xA087	SetControlMax	CLASSIC	sets control maximum
+0xA088	GetControlMax	CLASSIC	gets control maximum
+0xA089	TrackControl	CLASSIC	tracks mouse in control
+0xA08A	DrawControls	CLASSIC	draws all controls
+0xA08B	GetNewControl	CLASSIC	creates control from CNTL
+0xA08C	GetCtlValue	CLASSIC	alias for GetControlValue
+0xA08D	SetCtlValue	CLASSIC	alias for SetControlValue
+0xA08E	SetCtlMin	CLASSIC	alias for SetControlMin
+0xA08F	GetCtlMin	CLASSIC	alias for GetControlMin
+0xA090	SetCtlMax	CLASSIC	alias for SetControlMax
+0xA091	GetCtlMax	CLASSIC	alias for GetControlMax
+
+# TextEdit traps
+0xA091	TEInit	CLASSIC	initializes TextEdit
+0xA092	TEDispose	CLASSIC	disposes TextEdit record
+0xA093	TESetText	CLASSIC	sets TextEdit text
+0xA094	TEGetText	CLASSIC	gets TextEdit text
+0xA095	TESetSelect	CLASSIC	selects text range
+0xA096	TEDraw	CLASSIC	draws TextEdit record
+0xA097	TEUpdate	CLASSIC	updates TextEdit record
+0xA098	TEClick	CLASSIC	handles mouse click
+0xA099	TEKey	CLASSIC	handles key press
+0xA09A	TESelView	CLASSIC	scrolls to selection
+0xA09A	TESelView	CLASSIC	scrolls to selection (dup)
+
+# Resource Manager traps
+0xA09B	GetResource	CLASSIC	loads a resource by type and ID
+0xA09C	ReleaseResource	CLASSIC	releases a resource
+0xA09D	ResError	CLASSIC	returns resource error
+0xA09E	ResLoad	CLASSIC	sets resource load flag
+0xA09F	ResLoad	CLASSIC	alias for ResLoad
+
+# File Manager traps (CLASSIC: headless stubs)
+0xA000	FSOpen	CLASSIC	opens a file
+0xA001	FSRead	CLASSIC	reads from a file
+0xA002	FSWrite	CLASSIC	writes to a file
+0xA003	FSClose	CLASSIC	closes a file
+0xA004	GetEOF	CLASSIC	gets end of file
+0xA005	SetEOF	CLASSIC	sets end of file
+0xA006	GetFPos	CLASSIC	gets file position
+0xA007	SetFPos	CLASSIC	sets file position
+
+# Gestalt trap (CLASSIC: configurable)
+0xABAD	Gestalt	CLASSIC	returns system information
+
+# Segment Loader traps (duplicate listing for completeness)
+0xA9F0	LoadSeg	CLASSIC	loads a CODE segment by ID
+0xA9F1	UnloadSeg	CLASSIC	unloads a CODE segment by ID
+0xA9F4	ExitToShell	CLASSIC	clean application exit
+0xA9F5	GetAppParms	CLASSIC	returns application parameters
+0xA9F6	InitUtil	CLASSIC	parameter RAM valid
+
+# Gestalt machine type (for reference)
+# machine types are returned in D0 as BCD or numeric codes
+
+# End of registry

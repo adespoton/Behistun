@@ -16,3 +16,4 @@ scripts/apps/
 bin/.DS_Store
 .DS_Store
 tests/classic68k/build/
+tests/classicppc/build/
