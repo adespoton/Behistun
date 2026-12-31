@@ -1294,20 +1294,16 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
     /* ------------------------------------------------------------------ */
     /* Scc / DBcc (opcode 0101). */
     case 0x5: {
-        if ((w & 0xF0C0) == 0x5000) {
+        /* Scc Dn: 0101 cc 00 0 reg  →  (w & 0xF0E0) == 0x5000 */
+        if ((w & 0xF0E0) == 0x5000) {
             uint32_t cc = (w >> 8) & 0xFu;
             uint32_t reg = w & 7u;
-            uint32_t submode = (w >> 6) & 3u;
-
-            if (submode == 0) {   /* Scc Dn: 0101 cc 00 0 reg */
-                r->d[reg] = cc_true(r, cc) ? 0xFFu : 0u;
-                r->pc = npc;
-                return 0;
-            }
-            /* submode == 2 (DBcc) is handled below with its own mask */
+            r->d[reg] = cc_true(r, cc) ? 0xFFu : 0u;
+            r->pc = npc;
+            return 0;
         }
-        /* DBcc Dn, disp: 0101 cc 10 0 reg */
-        if ((w & 0xF0C0) == 0x5040) {
+        /* DBcc Dn, disp: 0101 cc 10 0 reg → (w & 0xF0E0) == 0x5080 */
+        if ((w & 0xF0E0) == 0x5080) {
             uint32_t cc = (w >> 8) & 0xFu;
             uint32_t reg = w & 7u;
             /* Decrement Dn, branch if not -1 and condition false. */
