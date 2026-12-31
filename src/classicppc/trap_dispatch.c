@@ -463,8 +463,8 @@ int classicppc_serve_classic_trap(struct classicppc_dispatch_ctx *ctx,
 		classic_cfm_closeconnection(&r->gpr[3], &r->gpr[4]);
 		r->pc += 4;
 		return 0;
-	case 0xAA35:   /* FindSymbol: A0 = symbol name, A1 = connection ID. */
-		classic_cfm_findsymbol(&r->gpr[3], &r->gpr[4]);
+	case 0xAA35:   /* FindSymbol: r3=connID(in/out:err), r4=symbolName(in), r5=addrPtr(in/out). */
+		classic_cfm_findsymbol(&r->gpr[3], &r->gpr[4], &r->gpr[5], &r->gpr[3]);
 		r->pc += 4;
 		return 0;
 	case 0xAA36:   /* CheckForUniversalAddress: A0 = address. */

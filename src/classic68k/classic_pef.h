@@ -162,6 +162,41 @@ int pef_alloc_import_stubs(struct pef_import_table *table, uint32_t stub_base);
    engine).  Returns 0 if unresolved. */
 uint32_t pef_resolve_import(const struct pef_import_table *table, int index);
 
+/* One exported symbol from the PEF loader section. */
+struct pef_exported_symbol {
+	char    name[256];       /* symbol name (NUL-terminated) */
+	uint32_t section_index;   /* section index (0-based) */
+	uint32_t section_offset;  /* offset within section */
+	uint32_t guest_addr;      /* resolved guest address (after relocation) */
+};
+
+/* Export table: hash table + symbol array parsed from the PEF loader
+   section.  Used by FindSymbol to resolve symbol names to addresses. */
+struct pef_export_table {
+	uint32_t *hash_table;     /* 2^power entries, 0xFFFFFFFF = empty */
+	int      hash_power;      /* log2 of table size */
+	struct pef_exported_symbol *syms;
+	int      num_syms;
+};
+
+/* Parse exported symbols from the PEF loader section data.
+   Returns 0 on success, fills *table.  Returns -1 on failure. */
+int pef_parse_exports(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	struct pef_export_table *table);
+
+/* Free resources held by an export table. */
+void pef_free_exports(struct pef_export_table *table);
+
+/* Look up a symbol by name in the export table.
+   Returns the guest address of the symbol, or 0 if not found. */
+uint32_t pef_find_exported_symbol(const struct pef_export_table *table,
+	const char *name);
+
+/* Global export table for the currently loaded CFM application.
+   Set during classic_pef_load, used by FindSymbol trap handler. */
+extern struct pef_export_table g_pef_export_table;
+
 /* Apply the PEF relocation program to all instantiated sections in guest memory.
    `import_table` supplies resolved addresses for imported symbols.
    Returns 0 on success, -1 on failure. */
@@ -220,8 +255,11 @@ int classic_cfm_getmemfragment(uint32_t *d0_out, uint32_t *a0_out);
 /* CloseConnection (0xAA34): close a connection to a code fragment. */
 int classic_cfm_closeconnection(uint32_t *d0_out, uint32_t *a0_out);
 
-/* FindSymbol (0xAA35): find a symbol in a code fragment. */
-int classic_cfm_findsymbol(uint32_t *d0_out, uint32_t *a0_out);
+/* FindSymbol (0xAA35): find a symbol in a code fragment.
+   PPC: r3=connID(in/out:err), r4=symbolName(in), r5=addressPtr(in/out:address)
+   68k: D0=err(out), A0=connID(in), A1=symbolName(in), A2=addressPtr(in/out:address) */
+int classic_cfm_findsymbol(uint32_t *conn_id_out, uint32_t *sym_name_addr,
+                           uint32_t *address_ptr, uint32_t *err_out);
 
 /* CheckForUniversalAddress (0xAA36): check if an address is universal. */
 int classic_cfm_checkforuniversaladdress(uint32_t *d0_out);

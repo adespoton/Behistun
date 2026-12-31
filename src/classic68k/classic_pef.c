@@ -409,6 +409,150 @@ void pef_free_imports(struct pef_import_table *table) {
 	table->num_syms = 0;
 }
 
+/* PEF export hash function (djb2-style). */
+static uint32_t pef_hash_name(const char *name) {
+	uint32_t hash = 0;
+	while (*name) {
+		hash = ((hash << 5) + hash) + (unsigned char)*name++;
+	}
+	return hash;
+}
+
+/* Global export table for the currently loaded CFM application.
+   Set during classic_pef_load, used by FindSymbol trap handler. */
+struct pef_export_table g_pef_export_table;
+
+/* Parse exported symbols from the PEF loader section data.
+   Returns 0 on success, fills *table.  Returns -1 on failure. */
+int pef_parse_exports(const uint8_t *buf, size_t len,
+	const struct pef_header *pef,
+	struct pef_export_table *table) {
+	if (!buf || !pef || !table) return -1;
+	memset(table, 0, sizeof(*table));
+
+	/* Find the loader section (kind 4). */
+	size_t sec_off = pef->is_extended ? PEF_CONTAINER_HEADER_SIZE : PEF_LEGACY_HEADER_SIZE;
+	size_t max_sections = (len - sec_off) / PEF_SECTION_ENTRY_SIZE;
+	uint16_t sec_count = pef->section_count;
+	if ((size_t)sec_count > max_sections) sec_count = (uint16_t)max_sections;
+
+	struct pef_section loader_sec;
+	int have_loader = 0;
+	for (size_t i = 0; i < sec_count; i++) {
+		struct pef_section sec;
+		if (classic_pef_parse_section(buf, len,
+				sec_off + i * PEF_SECTION_ENTRY_SIZE, &sec) != 0)
+			continue;
+		if (sec.section_kind == PEF_SECTION_KIND_LOADER) {
+			loader_sec = sec;
+			have_loader = 1;
+			break;
+		}
+	}
+
+	if (!have_loader) return 0; /* no loader: no exports */
+
+	uint32_t loff = loader_sec.container_offset;
+	if (loff + PEF_LOADER_HEADER_SIZE > len) return 0;
+
+	/* Loader header words 11-13: export_hash_offset, export_hash_table_power,
+	   exported_symbol_count. */
+	uint32_t export_hash_offset = pef_rd32(buf, len, loff + 11 * 4);
+	int32_t hash_power = (int32_t)pef_rd32(buf, len, loff + 12 * 4);
+	uint32_t exported_symbol_count = pef_rd32(buf, len, loff + 13 * 4);
+
+	if (exported_symbol_count == 0 || hash_power <= 0) return 0;
+
+	/* Hash table: 2^power entries at export_hash_offset within loader data. */
+	uint32_t hash_table_off = loff + export_hash_offset;
+	uint32_t hash_table_size = 1u << hash_power;
+	if (hash_table_off + hash_table_size * 4u > len) return -1;
+
+	table->hash_table = calloc(hash_table_size, sizeof(uint32_t));
+	if (!table->hash_table) return -1;
+	table->hash_power = hash_power;
+
+	for (uint32_t i = 0; i < hash_table_size; i++) {
+		table->hash_table[i] = pef_rd32(buf, len, hash_table_off + i * 4u);
+	}
+
+	/* Exported symbol array: after hash table.
+	   Each entry: name_offset(4), section_index(2), section_offset(2) = 8 bytes. */
+	uint32_t sym_table_off = hash_table_off + hash_table_size * 4u;
+	if (sym_table_off + exported_symbol_count * 8u > len) {
+		free(table->hash_table);
+		table->hash_table = NULL;
+		return -1;
+	}
+
+	table->syms = calloc(exported_symbol_count, sizeof(struct pef_exported_symbol));
+	if (!table->syms) {
+		free(table->hash_table);
+		table->hash_table = NULL;
+		return -1;
+	}
+	table->num_syms = (int)exported_symbol_count;
+
+	/* Strings are stored at loader_strings_offset (word 10). */
+	uint32_t strings_offset = pef_rd32(buf, len, loff + 10 * 4);
+
+	for (uint32_t i = 0; i < exported_symbol_count; i++) {
+		uint32_t rec_off = sym_table_off + i * 8u;
+		uint32_t name_off = pef_rd32(buf, len, rec_off + 0);
+		uint32_t sec_index = pef_rd16(buf, len, rec_off + 4);
+		uint32_t sec_offset = pef_rd16(buf, len, rec_off + 6);
+
+		pef_loader_string(buf + loff + strings_offset, len - loff - strings_offset,
+			name_off, table->syms[i].name, sizeof(table->syms[i].name));
+		table->syms[i].section_index = sec_index;
+		table->syms[i].section_offset = sec_offset;
+		table->syms[i].guest_addr = 0; /* resolved after relocation */
+	}
+
+	return 0;
+}
+
+/* Free resources held by an export table. */
+void pef_free_exports(struct pef_export_table *table) {
+	if (!table) return;
+	free(table->hash_table);
+	free(table->syms);
+	table->hash_table = NULL;
+	table->syms = NULL;
+	table->hash_power = 0;
+	table->num_syms = 0;
+}
+
+/* Look up a symbol by name in the export table.
+   Returns the guest address of the symbol, or 0 if not found. */
+uint32_t pef_find_exported_symbol(const struct pef_export_table *table,
+	const char *name) {
+	if (!table || !name || table->num_syms == 0) return 0;
+
+	uint32_t hash = pef_hash_name(name);
+	uint32_t index = hash & ((1u << table->hash_power) - 1);
+
+	/* Follow the hash chain (each entry is a symbol index or 0xFFFFFFFF). */
+	uint32_t sym_idx = table->hash_table[index];
+	if (sym_idx == 0xFFFFFFFFu) return 0;
+
+	/* Simple case: direct hash match. In a full implementation we'd
+	   handle collisions by following a chain, but PEF export tables
+	   typically use perfect hashing for exported symbols. */
+	if (sym_idx < (uint32_t)table->num_syms &&
+	    strcmp(table->syms[sym_idx].name, name) == 0) {
+		return table->syms[sym_idx].guest_addr;
+	}
+
+	/* Linear fallthrough: scan all symbols (handles collisions). */
+	for (int i = 0; i < table->num_syms; i++) {
+		if (strcmp(table->syms[i].name, name) == 0)
+			return table->syms[i].guest_addr;
+	}
+
+	return 0;
+}
+
 /* Resolve import `index` to its guest address (used by the relocation
    engine).  Returns 0 if unresolved. */
 uint32_t pef_resolve_import(const struct pef_import_table *table, int index) {
@@ -902,6 +1046,22 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 		/* Relocation failure is not fatal: continue with unrelocated code. */
 	}
 
+	/* Parse exported symbols from the loader section. */
+	if (pef_parse_exports(buf, len, &pef, &g_pef_export_table) == 0) {
+		/* Resolve symbol addresses: section base + section offset.
+		   Symbol addresses in the export table are relative to the
+		   section's default address (0), so add the section's guest
+		   load address. */
+		for (int i = 0; i < g_pef_export_table.num_syms; i++) {
+			uint32_t sec_idx = g_pef_export_table.syms[i].section_index;
+			if (sec_idx < sec_count && sec_load_addrs[sec_idx] != 0) {
+				g_pef_export_table.syms[i].guest_addr =
+				    sec_load_addrs[sec_idx] +
+				    g_pef_export_table.syms[i].section_offset;
+			}
+		}
+	}
+
 	/* Determine entry point from the loader section if available.
 	   main_section is a signed section index; main_offset is relative
 	   to that section's default (0) address, so we add the section's
@@ -1240,39 +1400,32 @@ int classic_cfm_closeconnection(uint32_t *d0_out, uint32_t *a0_out) {
 }
 
 /* FindSymbol (0xAA35): find a symbol in a code fragment.
-   Input:  A0 = symbol name (Pascal string), A1 = connection ID
-   Output: D0 = err, A0 = symbol address */
-int classic_cfm_findsymbol(uint32_t *d0_out, uint32_t *a0_out) {
-	if (!d0_out || !a0_out) return -50;
+   PPC: r3=connectionID (in/out: err), r4=symbolName (in), r5=addressPtr (in/out: address)
+   68k: D0=err (out), A0=connectionID (in), A1=symbolName (in), A2=addressPtr (in/out: address) */
+int classic_cfm_findsymbol(uint32_t *conn_id_out, uint32_t *sym_name_addr,
+                           uint32_t *address_ptr, uint32_t *err_out) {
+	if (!conn_id_out || !sym_name_addr || !address_ptr || !err_out) return -50;
 
-	/* A0 points to the symbol name (Pascal string) at guest address *a0_out. */
-	uint32_t sym_name_addr = *a0_out;
+	uint32_t conn_id = *conn_id_out;
+	uint32_t name_addr = *sym_name_addr;
 
-	/* A1 is the connection ID.  In the PPC register layout, A1 = gpr[9]
-	   which is adjacent to A0 = gpr[8].  Since a0_out points to gpr[8],
-	   a0_out[1] gives us gpr[9] = A1. */
-	uint32_t conn_id = a0_out[1];
-
-	/* Read the symbol name from guest memory. */
+	/* Read the symbol name from guest memory (Pascal string). */
 	char sym_name[256];
-	if (classicppc_cfm_read_pascal_string(sym_name_addr, sym_name,
+	if (classicppc_cfm_read_pascal_string(name_addr, sym_name,
 			sizeof(sym_name)) < 0) {
-		*d0_out = -50; /* paramErr */
+		*err_out = -50; /* paramErr */
 		return -50;
 	}
 
-	/* Search all connections for the symbol.  For now, we don't have a
-	   PEF export table parser, so return the connection's entry point
-	   as a stub symbol address. */
-	struct classicppc_cfm_connection *conn =
-	    classicppc_cfm_find_connection(conn_id);
-	if (conn) {
-		*d0_out = 0;   /* noErr */
-		*a0_out = conn->entry_point;
+	/* Look up the symbol in the PEF export table. */
+	uint32_t sym_addr = pef_find_exported_symbol(&g_pef_export_table, sym_name);
+	if (sym_addr != 0) {
+		*err_out = 0;              /* noErr */
+		*address_ptr = sym_addr;   /* write resolved address to caller's pointer */
 	} else {
-		*d0_out = -50; /* paramErr: connection not found */
-		*a0_out = 0;
+		*err_out = -43;            /* fnfErr: symbol not found */
 	}
+	(void)conn_id; /* connection ID not needed for export table lookup */
 	return 0;
 }
 
