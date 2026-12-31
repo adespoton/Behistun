@@ -46,8 +46,8 @@
 #define EA_IMM  7u   /* Immediate (mode 7, reg 4) */
 
 #define SIZE_BITS(insn) (((insn) >> 6) & 3u)
-/* Size field for ADD/SUB/AND/OR/EOR/CMP <ea>,Dn is in bits 9-8. */
-#define SIZE_BITS_EA(insn) (((insn) >> 8) & 3u)
+/* Size field for ADD/SUB/AND/OR/EOR/CMP <ea>,Dn is in bits 7-6. */
+#define SIZE_BITS_EA(insn) (((insn) >> 6) & 3u)
 #define EA_MODE(insn)(((insn) >> 3) & 7u)
 #define EA_REG(insn) ((insn) & 7u)
 
@@ -638,11 +638,12 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
     /* ------------------------------------------------------------------ */
     /* Arithmetic/logic Dn, Dm (opcodes 0x8-0xF). */
     case 0x8: {  /* OR.<size> <ea>,Dn / #imm: 1000 size src dst */
-        if ((w & 0xF100) == 0x8000) {
+        if ((w & 0xF000) == 0x8000 && EA_MODE(w) == EA_DN) {
             /* For ADD/SUB/AND/OR/EOR/CMP <ea>,Dn:
-               source EA mode in bits 7-6, register in bits 5-3, dst in bits 2-0 */
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+               source EA mode in bits 11-9, register in bits 8-6,
+               size in bits 7-6, dst mode in bits 5-3, dst reg in bits 2-0 */
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
@@ -675,9 +676,9 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         return 0;
     }
     case 0x9: {  /* SUB.<size> <ea>,Dn / #imm: 1001 size src dst */
-        if ((w & 0xF100) == 0x9000) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+        if ((w & 0xF000) == 0x9000 && EA_MODE(w) == EA_DN) {
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
@@ -729,9 +730,9 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         return 0;
     }
     case 0xB: {  /* CMP.<size> <ea>,Dn / #imm: 1011 size src dst */
-        if ((w & 0xF100) == 0xB000) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+        if ((w & 0xF000) == 0xB000 && EA_MODE(w) == EA_DN) {
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
@@ -821,9 +822,9 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         }
 
         /* AND.<size> <ea>,Dn / #imm: 1100 size src dst */
-        if ((w & 0xF100) == 0xC000) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+        if ((w & 0xF000) == 0xC000 && EA_MODE(w) == EA_DN) {
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
@@ -886,9 +887,9 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         return 0;
     }
     case 0xD: {  /* ADD.<size> <ea>,Dn / #imm: 1101 size src dst */
-        if ((w & 0xF100) == 0xD000) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+        if ((w & 0xF000) == 0xD000 && EA_MODE(w) == EA_DN) {
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
@@ -958,9 +959,9 @@ static uint32_t exec_insn(m68k_regs_t *r, uint32_t pc) {
         return 0;
     }
     case 0xF: {  /* EOR.<size> <ea>,Dn / #imm: 1111 size src dst */
-        if ((w & 0xF100) == 0xF000) {
-            uint32_t src_mode = (w >> 6) & 3u;
-            uint32_t src_reg = (w >> 3) & 7u;
+        if ((w & 0xF000) == 0xF000 && EA_MODE(w) == EA_DN) {
+            uint32_t src_mode = (w >> 9) & 7u;
+            uint32_t src_reg = (w >> 6) & 7u;
             uint32_t dst = w & 7u;
             uint32_t sz = size_bytes(SIZE_BITS_EA(w));
             uint32_t d = r->d[dst];
