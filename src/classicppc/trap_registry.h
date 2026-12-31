@@ -36,6 +36,10 @@ struct classicppc_trap_stat {
 	uint32_t first_pc;      /* guest PC of the first call */
 };
 
+/* Loads the trap registry from traps.tsv (tab-separated: word/name/status/note).
+   Returns 0 on success, -1 if the file cannot be opened or parsed. */
+int classicppc_trap_load(const char *path);
+
 /* Returns the number of traps that have been called at least once. */
 size_t classicppc_trap_stat_count(void);
 

@@ -49,6 +49,9 @@ clang $CFLAGS -c $ROOT/src/classic68k/resource_fork.c \
 clang $CFLAGS -c $ROOT/src/classic68k/lowmem.c \
     -o tests/classicppc/build/lowmem.o
 
+# Copy trap registry so it can be found at runtime.
+cp $ROOT/src/classicppc/traps.tsv tests/classicppc/build/traps.tsv
+
 # Phase 1 proof of concept: basic launch of a PPC app.
 clang $CFLAGS -c tests/classicppc/test_classicppc.c \
     -o tests/classicppc/build/test_classicppc.o

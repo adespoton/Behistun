@@ -64,6 +64,13 @@ int classicppc_launch_prepare(struct classicppc_launch *l,
 	l->app = *app;
 	l->app.pef_buf = app->pef_buf;
 
+	/* Load the trap registry so trap dispatch can look up trap words. */
+	if (classicppc_trap_load("traps.tsv") != 0) {
+		fprintf(err, "classicppc: %s: cannot load trap registry\n",
+			app->path);
+		return CLASSICPPC_ERR_FAILURE;
+	}
+
 	/* CFM/PEF application: load the PEF container into guest memory. */
 	if (!app->pef_buf || app->pef_len == 0) {
 		fprintf(err, "classicppc: %s: no PEF container\n", app->path);
