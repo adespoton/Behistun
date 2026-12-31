@@ -761,11 +761,21 @@ int classic_pef_load(const uint8_t *buf, size_t len,
 						entry_pc = sec_load_addrs[(uint32_t)main_section] + main_offset;
 					} else if (s.section_kind == PEF_SECTION_KIND_DATA) {
 						/* Routine descriptor in data section: read the
-						   relocated code word. */
+						   relocated code word. The PEF relocation program
+						   patches this to the final guest address. If the
+						   word looks like a section-relative offset (small),
+						   add the section base address. */
 						if (sec_load_addrs[(uint32_t)main_section] != 0 &&
 						    main_offset + 8 <= sec_sizes[(uint32_t)main_section]) {
 							uint32_t desc_addr = sec_load_addrs[(uint32_t)main_section] + main_offset;
-							entry_pc = ld32(desc_addr);
+							uint32_t code_word = ld32(desc_addr);
+							if (code_word >= 0x00200000 && code_word < 0x01000000) {
+								/* Already relocated guest address */
+								entry_pc = code_word;
+							} else {
+								/* Section-relative offset: add section base */
+								entry_pc = sec_load_addrs[(uint32_t)main_section] + code_word;
+							}
 							if (toc_base) *toc_base = ld32(desc_addr + 4);
 						}
 					}

@@ -63,6 +63,10 @@ int classicppc_serve_classic_trap(struct classicppc_dispatch_ctx *ctx,
 		r->gpr[3] = 0;
 		r->pc += 4;
 		return 0;
+	case 0xA801:   /* SoundDone: sound done callback (headless stub, noErr). */
+		r->gpr[3] = 0;
+		r->pc += 4;
+		return 0;
 	}
 
 	/* Memory Manager traps (CLASSIC: over the application zone). */
