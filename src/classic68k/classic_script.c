@@ -4,12 +4,13 @@
  *
  * Implements Script Manager traps via ScriptUtil dispatch (0xA8B5).
  * Roman script only. Character classification, case mapping,
- * word/line breaking per Classetta's macrt.toolbox.script model.
+ * word/line breaking per Inside Macintosh: Text.
  */
 
 #include "classic_script.h"
 
 #include "m68k.h"   /* m68k_regs_t */
+#include "ppcx.h"   /* ld32, st32, ld16, st16, ld8, st8, mem_mapped */
 
 #include <stdint.h>
 #include <string.h>
@@ -37,33 +38,43 @@ void classic_script_shutdown(void) {
 }
 
 /* CharType: classify a character.
-   Input: D0 = character, A0 = table (optional).
-   Output: D0 = char type + class. */
+   Input: D0 = character code, D1 = script code (ignored for Roman).
+   Output: D0 = char type (high byte) + class (low byte).
+   Char types: smCharPunct=0, smCharAscii=1, smCharEuro=7, etc.
+   Classes: smPunctNormal=0x000, smPunctNumber=0x100, smPunctSymbol=0x200,
+            smPunctBlank=0x300, smCharUpper=0x4000, smCharLower=0x8000. */
 static int script_char_type(m68k_regs_t *r) {
-    uint16_t ch = (uint16_t)r->d[0];
+    uint16_t ch = (uint16_t)r->d[0] & 0xFF;
     int type = 0;
     int class = 0;
 
     if (ch >= 'A' && ch <= 'Z') {
         type = 1;   /* smCharAscii */
-        class = 0x100;   /* smCharUpper */
+        class = 0x4000;   /* smCharUpper */
     } else if (ch >= 'a' && ch <= 'z') {
         type = 1;   /* smCharAscii */
-        class = 0x200;   /* smCharLower */
+        class = 0x8000;   /* smCharLower */
     } else if (ch >= '0' && ch <= '9') {
         type = 1;   /* smCharAscii */
         class = 0x100;   /* smPunctNumber */
     } else if (ch == ' ') {
         type = 1;
         class = 0x300;   /* smPunctBlank */
-    } else if (ch == '.' || ch == ',' || ch == '!' || ch == '?' || ch == ':' || ch == ';') {
+    } else if (ch == '.' || ch == ',' || ch == '!' || ch == '?' ||
+               ch == ':' || ch == ';' || ch == '-' || ch == '+' ||
+               ch == '=' || ch == '(' || ch == ')' || ch == '[' ||
+               ch == ']' || ch == '{' || ch == '}' || ch == '<' ||
+               ch == '>' || ch == '/' || ch == '\\' || ch == '|' ||
+               ch == '@' || ch == '#' || ch == '$' || ch == '%' ||
+               ch == '^' || ch == '&' || ch == '*') {
         type = 1;
         class = 0x000;   /* smPunctNormal */
-    } else if (ch == '\r' || ch == '\n') {
+    } else if (ch == '\r' || ch == '\n' || ch == '\t') {
         type = 1;
         class = 0x300;   /* smPunctBlank */
     } else {
         type = 0;   /* unknown */
+        class = 0;
     }
 
     r->d[0] = (uint32_t)(type | class);
@@ -71,10 +82,11 @@ static int script_char_type(m68k_regs_t *r) {
 }
 
 /* Transliterate: case conversion.
-   Input: D0 = character, D1 = transliterate type (smTransLower/smTransUpper).
+   Input: D0 = character code, D1 = transliterate type.
+   smTransLower = 0x4000, smTransUpper = 0x8000.
    Output: D0 = converted character. */
 static int script_transliterate(m68k_regs_t *r) {
-    uint16_t ch = (uint16_t)r->d[0];
+    uint16_t ch = (uint16_t)r->d[0] & 0xFF;
     uint16_t type = (uint16_t)r->d[1];
 
     if (type == 0x4000) {   /* smTransLower */
@@ -87,11 +99,22 @@ static int script_transliterate(m68k_regs_t *r) {
     return 0;
 }
 
-/* GetEnvirons: get environment info. */
+/* GetEnvirons: get environment info.
+   D0 = selector, A0 = buffer pointer.
+   Returns environment information in buffer. */
 static int script_get_environs(m68k_regs_t *r) {
-    (void)r;
-    /* Return default script info. */
-    r->d[0] = CLASSIC_SCRIPT_VERSION;
+    uint16_t selector = (uint16_t)r->d[0];
+    uint32_t buf_ptr = r->a[0];
+
+    if (selector == 0) {
+        /* smScriptVer: return script version. */
+        if (buf_ptr && mem_mapped(buf_ptr, 2)) {
+            st16(buf_ptr, CLASSIC_SCRIPT_VERSION);
+        }
+        r->d[0] = CLASSIC_SCRIPT_VERSION;
+    } else if (selector == 1) {
+        r->d[0] = 0;
+    }
     return 0;
 }
 
@@ -102,7 +125,7 @@ static int script_date_to_seconds(m68k_regs_t *r) {
     return 0;
 }
 
-/* StripText: strip formatting characters. */
+/* StripText: strip formatting characters from text. */
 static int script_strip_text(m68k_regs_t *r) {
     (void)r;
     r->d[0] = 0;
@@ -124,14 +147,14 @@ static int script_format_date(m68k_regs_t *r) {
 }
 
 /* IUGetIntl / IUSetIntl: international utilities. */
-static int script_iug_get_intl(m68k_regs_t *r) {
+static int script_iu_get_intl(m68k_regs_t *r) {
     (void)r;
     r->d[0] = 0;
     return 0;
 }
 
 /* IUDateString / IUTimeString: international date/time string. */
-static int script_iul_date_string(m68k_regs_t *r) {
+static int script_iu_date_string(m68k_regs_t *r) {
     (void)r;
     r->d[0] = kNoErr;
     return 0;
@@ -156,9 +179,9 @@ int classic_script_dispatch(m68k_regs_t *r, uint16_t selector) {
     case kDateToSeconds:            return script_date_to_seconds(r);
     case kSecondsToDate:            r->d[0] = 0;   return 0;
     case kTieSeq:                   r->d[0] = 0;   return 0;
-    case kIUDateString:             return script_iul_date_string(r);
+    case kIUDateString:             return script_iu_date_string(r);
     case kIUTimeString:             r->d[0] = kNoErr; return 0;
-    case kIUGetIntl:                return script_iug_get_intl(r);
+    case kIUGetIntl:                return script_iu_get_intl(r);
     case kIUSetIntl:                r->d[0] = kNoErr; return 0;
     case kIUMagString:              r->d[0] = 0;   return 0;
     case kIUMagIDString:            r->d[0] = 0;   return 0;

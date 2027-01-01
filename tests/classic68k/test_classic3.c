@@ -225,7 +225,7 @@ static int test_classic_run(void) {
 	app.fork_at = 0;
 
 	struct classic_launch l;
-	if (classic_launch_prepare(&l, &app, NULL, NULL, stderr) != 0) {
+	if (classic_launch_prepare(&l, &app, NULL, stderr) != 0) {
 		fprintf(stderr, "FAIL: classic_launch_prepare\n");
 		g_failures++;
 		return g_failures;
@@ -235,9 +235,7 @@ static int test_classic_run(void) {
 	empty_fns[0].name = "none";
 	empty_fns[0].fn = 0;
 	empty_fns[0].nargs = 0;
-	classic68k_bridge_t bridge;
-	classic68k_bridge_init(&bridge, NULL, empty_fns, 1, 0x00600000u, 0x1000u);
-	l.dispatch.bridge = &bridge;
+
 	l.dispatch.cpu = NULL;
 
 	int rc = classic_run(&l, stderr);
@@ -602,7 +600,7 @@ static int test_tracing(void) {
 	app.fork_at = 0;
 
 	struct classic_launch l;
-	if (classic_launch_prepare(&l, &app, NULL, NULL, stderr) != 0) {
+	if (classic_launch_prepare(&l, &app, NULL, stderr) != 0) {
 		fprintf(stderr, "FAIL: classic_launch_prepare\n");
 		g_failures++;
 		return g_failures;
@@ -612,9 +610,7 @@ static int test_tracing(void) {
 	empty_fns[0].name = "none";
 	empty_fns[0].fn = 0;
 	empty_fns[0].nargs = 0;
-	classic68k_bridge_t bridge;
-	classic68k_bridge_init(&bridge, NULL, empty_fns, 1, 0x00600000u, 0x1000u);
-	l.dispatch.bridge = &bridge;
+
 	l.dispatch.cpu = NULL;
 
 	int rc = classic_run(&l, stderr);

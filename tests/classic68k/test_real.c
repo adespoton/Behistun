@@ -69,16 +69,13 @@ int main(int argc, char **argv) {
     empty_fns[0].name = "none";
     empty_fns[0].fn = 0;
     empty_fns[0].nargs = 0;
-    classic68k_bridge_t bridge;
-    classic68k_bridge_init(&bridge, NULL, empty_fns, 1, 0x00600000u, 0x1000u);
 
-    if (classic_launch_prepare(&l, &app, &bridge, NULL, stderr) != 0) {
+    if (classic_launch_prepare(&l, &app, NULL, stderr) != 0) {
         fprintf(stderr, "%s: launch prepare failed\n", path);
         classic_free_app(&app);
         return 1;
     }
 
-    l.dispatch.bridge = &bridge;
     l.dispatch.cpu = NULL;
 
     /* Map a large region below CODE 0 so software can jump to addresses

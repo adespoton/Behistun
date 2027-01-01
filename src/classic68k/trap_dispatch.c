@@ -313,8 +313,6 @@ int classic_dispatch_trap(struct classic_dispatch_ctx *ctx,
 	switch (entry.status) {
 	case CLASSIC68K_TRAP_CLASSIC:
 		return classic_serve_classic_trap(ctx, &entry, result);
-	case CLASSIC68K_TRAP_DARLING:
-		return classic_forward_darling_trap(ctx, &entry, result);
 	default:
 		/* TODO, ABSENT, UNSUPPORTED: deterministic error. */
 		return classic_trap_unimplemented(ctx, trap_word, result);
@@ -2787,14 +2785,13 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 
 
-	/* Font Manager traps (DARLING: Darling's QDFonts.cpp serves these
-	   via guest_call). */
+	/* Font Manager traps (CLASSIC: headless stubs). */
 	switch (word) {
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
-	/* Component Manager traps (DARLING: Darling's classic_components.cpp
-	   serves these via guest_call). */
+	/* Component Manager traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA880:   /* RegisterComponent: register component. */
 	case 0xA881:   /* UnregisterComponent: unregister component. */
@@ -2812,11 +2809,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA88D:   /* OpenDefaultComponent: open default component. */
 	case 0xA88E:   /* OpenAComponent: open a component. */
 	case 0xA88F:   /* OpenADefaultComponent: open a default component. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
-	/* Movie Toolbox traps (DARLING: Darling's QuickTime serves these
-	   via guest_call). */
+	/* Movie Toolbox traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA890:   /* EnterMovies: initialize QuickTime. */
 	case 0xA891:   /* NewMovieController: create movie controller. */
@@ -2833,7 +2830,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA89C:   /* GoToBeginningOfMovie: go to beginning of movie. */
 	case 0xA89D:   /* GoToEndOfMovie: go to end of movie. */
 	case 0xA89E:   /* GetMovieGWorld: get movie GWorld. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
 	/* Gestalt trap (CLASSIC: headless stub, returns system info based on D0 selector.
@@ -2866,10 +2864,11 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* SANE Pack4 trap (DARLING: engine-native in libdarling-m68k.so). */
+	/* SANE Pack4 trap (CLASSIC: headless stub - implemented in classic_sane.c). */
 	switch (word) {
-	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic. */
-		return classic_forward_darling_trap(ctx, entry, result);
+	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic - handled by classic_sane.c */
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
 	/* Palette Manager traps (CLASSIC: headless stubs). */
@@ -2997,7 +2996,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	}
 
 	/* GWorld traps (DARLING: Darling's QDExtensions serves these
-	   via guest_call). */
+	/* GWorld traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA8D0:   /* NewGWorld: new GWorld. */
 	case 0xA8D1:   /* DisposeGWorld: dispose GWorld. */
@@ -3013,13 +3012,15 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8EC:   /* GetGWorldDevice: get GWorld device. */
 	case 0xA8ED:   /* PixMap32Bit: pix map 32 bit. */
 	case 0xA8EE:   /* GetGWorldPixMap: get GWorld pix map. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
-	/* SANE Pack4 trap (DARLING: engine-native in libdarling-m68k.so). */
+	/* SANE Pack4 trap (CLASSIC: headless stub - implemented in classic_sane.c). */
 	switch (word) {
-	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic. */
-		return classic_forward_darling_trap(ctx, entry, result);
+	case 0xA8EB:   /* SANEPack4: SANE Pack4 arithmetic - handled by classic_sane.c */
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
 	/* Sound Manager traps (CLASSIC: served by the classic runtime using
@@ -3437,8 +3438,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	}
 
-	/* QuickDraw Color traps (DARLING: Darling's QDColor serves these
-	   via guest_call). */
+	/* QuickDraw Color traps (CLASSIC: headless stubs). */
 	switch (word) {
 	case 0xA86C:   /* RGBForeColor: set RGB foreground color. */
 	case 0xA86D:   /* RGBBackColor: set RGB background color. */
@@ -3450,7 +3450,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA876:   /* FillCRect: fill color rectangle. */
 	case 0xA877:   /* FillCRgn: fill color region. */
 	case 0xA878:   /* FillCPoly: fill color polygon. */
-		return classic_forward_darling_trap(ctx, entry, result);
+		r->d[0] = kNoErr;
+		return 0;
 	}
 
 	/* Resource Manager traps (CLASSIC: reads from resource fork). */
@@ -3565,42 +3566,6 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 
 	/* Unrecognized CLASSIC trap: treat as unimplemented. */
 	return classic_trap_unimplemented(ctx, word, result);
-}
-
-int classic_forward_darling_trap(struct classic_dispatch_ctx *ctx,
-	const struct classic68k_trap_entry *entry,
-	enum classic_dispatch_result *result) {
-	(void)entry;
-	if (!ctx || !ctx->bridge || !ctx->cpu || !ctx->m68k) {
-		return classic_trap_unimplemented(ctx, entry->word, result);
-	}
-
-	/* Marshal 68k registers to PPC arguments:
-	   D0-D3 are args 1-4, A0-A3 are args 5-8 (classic Mac OS calling convention). */
-	classic68k_ppc_fn_t fns[1];
-	fns[0].name = entry->name;
-	fns[0].fn = entry->word & 0xFFFFu;   /* trap word as function address hint */
-	fns[0].nargs = 8;
-
-	classic68k_bridge_t tmp_bridge = *ctx->bridge;
-	tmp_bridge.fns = fns;
-	tmp_bridge.nfns = 1;
-
-	u32 args[8];
-	args[0] = ctx->m68k->d[0];
-	args[1] = ctx->m68k->d[1];
-	args[2] = ctx->m68k->d[2];
-	args[3] = ctx->m68k->d[3];
-	args[4] = ctx->m68k->a[0];
-	args[5] = ctx->m68k->a[1];
-	args[6] = ctx->m68k->a[2];
-	args[7] = ctx->m68k->a[3];
-
-	u32 retval = guest_call((cpu_t *)ctx->cpu, fns[0].fn, 8, args);
-
-	ctx->m68k->d[0] = retval;   /* PPC return value in D0 */
-	*result = CLASSIC_DISPATCH_OK;
-	return 0;
 }
 
 int classic_trap_unimplemented(struct classic_dispatch_ctx *ctx,

@@ -124,12 +124,8 @@ int main(void) {
 
     struct classic_launch l;
     memset(&l, 0, sizeof(l));
-    classic68k_ppc_fn_t empty_fns[1] = { { "none", 0, 0 } };
-    classic68k_bridge_t bridge;
-    classic68k_bridge_init(&bridge, NULL, empty_fns, 1, 0x00600000u, 0x1000u);
-    CHECK(classic_launch_prepare(&l, &app, &bridge, NULL, stderr) == 0,
+    CHECK(classic_launch_prepare(&l, &app, NULL, stderr) == 0,
           "classic_launch_prepare (GUI app)");
-    l.dispatch.bridge = &bridge;
     l.dispatch.cpu = NULL;
     m68k_set_pc(l.m68k, code_addr);
 
@@ -169,9 +165,8 @@ int main(void) {
     app.is_24bit = 1;
 
     memset(&l, 0, sizeof(l));
-    CHECK(classic_launch_prepare(&l, &app, &bridge, NULL, stderr) == 0,
+    CHECK(classic_launch_prepare(&l, &app, NULL, stderr) == 0,
           "classic_launch_prepare (event loop app)");
-    l.dispatch.bridge = &bridge;
     l.dispatch.cpu = NULL;
     m68k_set_pc(l.m68k, code_addr);
 

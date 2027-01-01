@@ -3,7 +3,6 @@
 
 #include <stdint.h>
 #include "m68k.h"
-#include "classic68k_bridge.h"
 #include "trap_registry.h"
 
 #ifdef __cplusplus
@@ -23,7 +22,6 @@ extern "C" {
 
 struct classic_dispatch_ctx {
 	m68k_regs_t *m68k;          /* the 68k CPU registers */
-	classic68k_bridge_t *bridge;/* the PPC bridge (for DARLING traps) */
 	void *cpu;                  /* ppcx cpu_t * (for guest_call) */
 	uint32_t lm_base;           /* guest address of low-memory block (normally 0) */
 	struct classic_launch *launch; /* back-pointer to the launch (for LoadSeg) */

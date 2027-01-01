@@ -91,7 +91,6 @@ int classicppc_bridge_to_68k(void *ppc_cpu_void,
     struct classic_dispatch_ctx ctx;
     memset(&ctx, 0, sizeof(ctx));
     ctx.m68k = m68k;
-    ctx.bridge = NULL;
     ctx.cpu = ppc;
     ctx.lm_base = 0;
     ctx.launch = &launch;

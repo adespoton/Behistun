@@ -41,11 +41,10 @@ struct classic_launch {
 };
 
 /* Prepare to run `app`: install CODE 0, set up memory, low memory, and the
-   68k CPU.  `bridge` (optional) provides PPC functions for DARLING trap
-   forwarding; `cpu` is the ppcx cpu_t for guest_call.  Returns 0 on success,
+   68k CPU. `cpu` is the ppcx cpu_t for guest_call. Returns 0 on success,
    CLASSIC_ERR_FAILURE after a message on err. */
 int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
-	classic68k_bridge_t *bridge, void *cpu, FILE *err);
+	void *cpu, FILE *err);
 
 /* Run the application until ExitToShell, a fault, or an error.
    Returns the application's exit code (0 for clean ExitToShell) or

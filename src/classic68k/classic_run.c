@@ -13,7 +13,6 @@
 
 #include "ppcx.h"   /* guest_call, mem_init, mem_mapped, st32, ld32 */
 #include "lowmem.h"
-#include "classic68k_bridge.h"
 #include "classic_mem.h"   /* classic_mem_init */
 #include "classic_res.h"   /* classic_res_init */
 #include "classic_qd.h"    /* classic_qd_shutdown */
@@ -31,7 +30,7 @@ static uint32_t g_instructions_since_trap = 0;
 #define CLASSIC_INSTRUCTION_TIMEOUT 200000u   /* ~4 slices of 50000 each */
 
 int classic_launch_prepare(struct classic_launch *l, struct classic_app *app,
-	classic68k_bridge_t *bridge, void *cpu, FILE *err) {
+	void *cpu, FILE *err) {
 	if (!l || !app) return CLASSIC_ERR_FAILURE;
 	memset(l, 0, sizeof(*l));
 	l->app = *app;
@@ -205,7 +204,6 @@ skip_code0:
 
 	/* Set up the trap dispatch context. */
 	l->dispatch.m68k = l->m68k;
-	l->dispatch.bridge = bridge;   /* PPC bridge for DARLING trap forwarding */
 	l->dispatch.cpu = cpu;         /* ppcx cpu_t for guest_call */
 	l->dispatch.lm_base = 0;
 	l->dispatch.launch = l;      /* back-pointer for LoadSeg */
