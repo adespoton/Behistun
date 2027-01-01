@@ -16,7 +16,6 @@ extern "C" {
  *
  * Classification (see classic68k/traps.tsv):
  *   CLASSIC   - served by the classic runtime itself
- *   DARLING   - forwarded to a verified translated 10.6 PPC API
  *   TODO/ABSENT/UNSUPPORTED - deterministic error (unimpErr -4)
  */
 
@@ -43,12 +42,6 @@ int classic_dispatch_trap(struct classic_dispatch_ctx *ctx,
 /* Serve a CLASSIC trap directly from the classic runtime.
    Returns CLASSIC_DISPATCH_*. */
 int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
-	const struct classic68k_trap_entry *entry,
-	enum classic_dispatch_result *result);
-
-/* Forward a DARLING trap to a translated 10.6 PPC API via guest_call.
-   Returns CLASSIC_DISPATCH_*. */
-int classic_forward_darling_trap(struct classic_dispatch_ctx *ctx,
 	const struct classic68k_trap_entry *entry,
 	enum classic_dispatch_result *result);
 
