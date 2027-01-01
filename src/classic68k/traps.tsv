@@ -53,11 +53,11 @@
 0xA9E5	SetHandleSize	CLASSIC	sets handle size (classic_mem.c)
 0xA9E6	ReallocateHandle	CLASSIC	headless stub
 
-0xA9E7	EmptyHandle	CLASSIC	empties a handle (classic_mem.c)
+0xA9E7	Pack0Dispatch	CLASSIC	List Manager dispatch (D0 = selector)
 0xA9E8	BlockMoveData	CLASSIC	moves block of data (classic_mem.c)
 0xA9E9	HandToHand	CLASSIC	copies one handle to another (classic_mem.c classic_memutil)
 0xA9EA	PtrToHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)
-0xA9EB	PtrToXHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)
+0xA9EB	Pack4Dispatch	CLASSIC	SANE FP68K dispatch (D0 = selector)
 0xA9EC	HandAndHand	CLASSIC	appends one handle to another (classic_mem.c classic_memutil)
 0xA9ED	PtrAndHand	CLASSIC	appends pointer to handle (classic_mem.c classic_memutil)
 0xA9EE	MaxBlock	CLASSIC	headless stub
@@ -208,6 +208,7 @@
 0xA88E	SpaceExtra	CLASSIC		headless stub
 0xA890	StdLine	CLASSIC		headless stub
 0xA894	Move	CLASSIC		headless stub
+0xA895	PtrToXHand	CLASSIC	copies pointer to handle (classic_mem.c classic_memutil)
 0xA896	HidePen	CLASSIC		headless stub
 0xA897	ShowPen	CLASSIC		headless stub
 0xA898	GetPenState	CLASSIC		headless stub
@@ -234,6 +235,7 @@
 0xA8F4	ClosePicture	CLASSIC		headless stub
 0xA8F5	KillPicture	CLASSIC		headless stub
 0xA8F6	DrawPicture	CLASSIC		headless stub
+0xA8F7	CopyRgn		CLASSIC	copy region (headless stub)
 0xA8F8	ScalePt	CLASSIC		headless stub
 0xA8F9	MapPt	CLASSIC		headless stub
 0xA8FA	MapRect	CLASSIC		headless stub
@@ -465,7 +467,7 @@
 0xA813	OpenRgn		CLASSIC	open region (headless stub)
 0xA814	CloseRgn	CLASSIC	close region (headless stub)
 0xA815	DisposeRgn	CLASSIC	dispose region (headless stub)
-0xA816	CopyRgn		CLASSIC	copy region (headless stub)
+0xA816	Pack8Dispatch	CLASSIC	Apple Events dispatch (D0 = selector)
 0xA817	SetEmptyRgn	CLASSIC	set empty region (headless stub)
 0xA818	SetRectRgn	CLASSIC	set region from rectangle (headless stub)
 0xA819	RectRgn		CLASSIC	rectangle region (headless stub)
@@ -490,6 +492,7 @@
 0xA82C	Pt2Rect	CLASSIC	build rectangle from two points (QuickDraw)
 0xA82D	PtToAngle		CLASSIC	point to angle (headless stub)
 0xA82E	LocalToGlobal	CLASSIC	local to global (headless stub)
+0xA82F	EmptyHandle	CLASSIC	empties a handle (classic_mem.c)
 0xA830	GlobalToLocal	CLASSIC	global to local (headless stub)
 0xA831	PenMode		CLASSIC		set pen mode (QuickDraw state))
 0xA832	PenPat		CLASSIC		set pen pattern (QuickDraw state))
@@ -732,6 +735,36 @@
 0xA9CA	ThemeArrow		CLASSIC	Appearance theme arrow (noErr)
 0xA9F3	ThemeDisclosureTriangle CLASSIC	Appearance theme disclosure triangle (noErr)
 0xA9F8	AppearanceGetThemeInfo CLASSIC	Appearance get theme info (noErr)
+
+# Printing Manager (CLASSIC: PrGlue dispatch at 0xA8FD)
+0xA8FD	PrGlueDispatch	CLASSIC	Printing Manager dispatch (D0 = selector)
+
+# TextEdit traps (already registered: 0xA9CC TEInit, 0xA9D7 TEKey, etc.)
+
+# Script Manager (CLASSIC: ScriptUtil dispatch at 0xA8B5)
+# 0xA8B5	ScriptUtil	CLASSIC	Text Utilities script dispatch (headless stub)
+
+# Alias Manager traps
+0xA431	FSNewAlias	CLASSIC	create alias record (headless stub)
+0xA432	FSResolveAlias	CLASSIC	resolve alias to file (headless stub)
+0xA433	FSGetAliasInfo	CLASSIC	get alias info (headless stub)
+0xA434	GetAliasSize	CLASSIC	get alias record size (headless stub)
+
+# Help Manager traps
+0xA435	HMShowBalloon	CLASSIC	show help balloon (headless stub)
+0xA436	HMHideBalloon	CLASSIC	hide help balloon (headless stub)
+0xA437	HMGetHelpMenu	CLASSIC	get help menu handle (headless stub)
+0xA438	HMUpdate	CLASSIC	update help balloons (headless stub)
+
+# Edition Manager traps
+0xA439	EditionNew	CLASSIC	create edition container (headless stub)
+0xA43A	EditionOpen	CLASSIC	open edition container (headless stub)
+0xA43B	EditionClose	CLASSIC	close edition container (headless stub)
+0xA43D	EditionRead	CLASSIC	read edition data (headless stub)
+0xA43E	EditionWrite	CLASSIC	write edition data (headless stub)
+0xA43F	EditionScroll	CLASSIC	scroll edition window (headless stub)
+0xA440	EditionGetFormat	CLASSIC	get edition format (headless stub)
+0xA441	EditionSetFormat	CLASSIC	set edition format (headless stub)
 
 # Uncategorized OS/Toolbox stubs
 0xA01C	FreeMem	CLASSIC	return free space in heap (classic_mem bump allocator)

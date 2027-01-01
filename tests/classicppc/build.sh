@@ -77,6 +77,24 @@ clang $CLASSIC68K_CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_scrap.m 
     -o tests/classicppc/build/classic68k_classic_scrap.o
 clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_network.c \
     -o tests/classicppc/build/classic68k_classic_network.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_lists.c \
+    -o tests/classicppc/build/classic68k_classic_lists.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_sane.c \
+    -o tests/classicppc/build/classic68k_classic_sane.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_printing.c \
+    -o tests/classicppc/build/classic68k_classic_printing.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_textedit.c \
+    -o tests/classicppc/build/classic68k_classic_textedit.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_script.c \
+    -o tests/classicppc/build/classic68k_classic_script.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_alias.c \
+    -o tests/classicppc/build/classic68k_classic_alias.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_help.c \
+    -o tests/classicppc/build/classic68k_classic_help.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_edition.c \
+    -o tests/classicppc/build/classic68k_classic_edition.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_appleevents.c \
+    -o tests/classicppc/build/classic68k_classic_appleevents.o
 
 # Copy trap registry so it can be found at runtime.
 cp $ROOT/src/classicppc/traps.tsv tests/classicppc/build/traps.tsv
@@ -111,6 +129,15 @@ clang -arch arm64 -o tests/classicppc/build/test_classicppc \
   tests/classicppc/build/classic68k_classic_time.o \
   tests/classicppc/build/classic68k_classic_scrap.o \
   tests/classicppc/build/classic68k_classic_network.o \
+  tests/classicppc/build/classic68k_classic_lists.o \
+  tests/classicppc/build/classic68k_classic_sane.o \
+  tests/classicppc/build/classic68k_classic_printing.o \
+  tests/classicppc/build/classic68k_classic_textedit.o \
+  tests/classicppc/build/classic68k_classic_script.o \
+  tests/classicppc/build/classic68k_classic_alias.o \
+  tests/classicppc/build/classic68k_classic_help.o \
+  tests/classicppc/build/classic68k_classic_edition.o \
+  tests/classicppc/build/classic68k_classic_appleevents.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 

@@ -31,6 +31,15 @@
 #include "classic_time.h"  /* classic_time_* */
 #include "classic_scrap.h" /* classic_scrap_* */
 #include "classic_network.h" /* classic_network_* */
+#include "classic_lists.h"   /* classic_lists_* */
+#include "classic_sane.h"    /* classic_sane_* */
+#include "classic_printing.h"/* classic_printing_* */
+#include "classic_textedit.h"/* classic_textedit_* */
+#include "classic_script.h"  /* classic_script_* */
+#include "classic_alias.h"   /* classic_alias_* */
+#include "classic_help.h"    /* classic_help_* */
+#include "classic_edition.h" /* classic_edition_* */
+#include "classic_appleevents.h" /* classic_appleevents_* */
 
 #include <stdio.h>
 #include <string.h>
@@ -223,7 +232,7 @@ static uint16_t normalize_trap(uint16_t w) {
 	case 0xA8BB: return 0xA84A;  /* FillOval */
 	case 0xA8D6: return 0xA85E;  /* FillRgn */
 	case 0xA8DB: return 0xA814;  /* CloseRgn */
-	case 0xA8DC: return 0xA816;  /* CopyRgn */
+	case 0xA8DC: return 0xA8F7;  /* CopyRgn (moved to 0xA8F7) */
 	case 0xA8E3: return 0xA822;  /* EqualRgn */
 	case 0xA8E4: return 0xA81C;  /* SectRgn */
 	case 0xA8E5: return 0xA81D;  /* UnionRgn */
@@ -261,7 +270,7 @@ static uint16_t normalize_trap(uint16_t w) {
 	case 0xA025: return 0xA9E4;  /* GetHandleSize */
 	case 0xA029: return 0xA060;  /* HLock */
 	case 0xA02A: return 0xA061;  /* HUnlock */
-	case 0xA02B: return 0xA9E7;  /* EmptyHandle */
+	case 0xA02B: return 0xA82F;  /* EmptyHandle (moved to 0xA82F) */
 	/* Resource Manager */
 	case 0xA994: return 0xA9AF;  /* CurResFile */
 	case 0xA99C: return 0xA9A3;  /* CountResources */
@@ -397,16 +406,16 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return classic_mem_gethandlesize(r, r->a[0]);
 	case 0xA9E5:   /* SetHandleSize: A0 = handle, D0 = new size. */
 		return classic_mem_sethandlesize(r, r->a[0], r->d[0]);
-	case 0xA9E7:   /* EmptyHandle: A0 = handle. */
-		return classic_mem_emptyhandle(r, r->a[0]);
+	case 0xA9E7:   /* Pack0Dispatch: List Manager dispatch. D0 = selector. */
+		return classic_lists_dispatch(r, r->d[0]);
 	case 0xA9E8:   /* BlockMoveData: A0 = src, A1 = dst, D0 = byte count. */
 		return classic_mem_blockmovedata(r, r->a[0], r->a[1], r->d[0]);
 	case 0xA9E9:   /* HandToHand: A0 = src handle; A0 = new handle, D0 = result. */
 		return classic_mem_handtohand(r, r->a[0]);
 	case 0xA9EA:   /* PtrToHand: A0 = ptr, D0 = size; A0 = new handle, D0 = result. */
 		return classic_mem_ptrtohand(r, r->a[0], r->d[0]);
-	case 0xA9EB:   /* PtrToXHand: A0 = ptr, D0 = size, A1 = dest handle; D0 = result. */
-		return classic_mem_ptrtoxhand(r, r->a[0], r->d[0], r->a[1]);
+	case 0xA9EB:   /* Pack4Dispatch: SANE FP68K dispatch. D0 = selector. */
+		return classic_sane_dispatch(r, r->d[0]);
 	case 0xA9EC:   /* HandAndHand: A0 = src handle, A1 = dest handle; A0 = new handle, D0 = result. */
 		return classic_mem_handandhand(r, r->a[0], r->a[1]);
 	case 0xA9ED:   /* PtrAndHand: A0 = ptr, D0 = size, A1 = dest handle; D0 = result. */
@@ -802,9 +811,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA815:   /* DisposeRgn: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA816:   /* CopyRgn: headless stub. */
-		r->d[0] = 0;
-		return 0;
+	case 0xA816:   /* Pack8Dispatch: Apple Events dispatch. D0 = selector. */
+		return classic_appleevents_dispatch(r, r->d[0]);
 	case 0xA817:   /* SetEmptyRgn: headless stub. */
 		r->d[0] = 0;
 		return 0;
@@ -890,6 +898,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA82E:   /* LocalToGlobal: headless stub. */
 		r->d[0] = 0;
 		return 0;
+	case 0xA82F:   /* EmptyHandle: A0 = handle. */
+		return classic_mem_emptyhandle(r, r->a[0]);
 	case 0xA830:   /* GlobalToLocal: headless stub. */
 		r->d[0] = 0;
 		return 0;
@@ -2210,6 +2220,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA88D:
 	case 0xA88E:
 	case 0xA890:
+	case 0xA895:   /* PtrToXHand: A0 = ptr, D0 = size, A1 = dest handle; D0 = result. */
+		return classic_mem_ptrtoxhand(r, r->a[0], r->d[0], r->a[1]);
 	case 0xA894:
 	case 0xA896:
 	case 0xA897:
@@ -2236,6 +2248,9 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8F3:
 	case 0xA8F4:
 	case 0xA8F5:
+	case 0xA8F7:   /* CopyRgn: headless stub. */
+		r->d[0] = 0;
+		return 0;
 	case 0xA8F6:
 	case 0xA8F8:
 	case 0xA8F9:
@@ -2523,7 +2538,7 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		case 0xA3F8: case 0xA3FC:
 		case 0xA404: case 0xA408: case 0xA40C: case 0xA410: case 0xA414:
 		case 0xA418: case 0xA41C: case 0xA420: case 0xA424: case 0xA428:
-		case 0xA42C: case 0xA430: case 0xA434: case 0xA438: case 0xA440:
+		case 0xA42C: case 0xA430:
 		case 0xA55E: case 0xA562: case 0xA566: case 0xA56A: case 0xA56E:
 		case 0xA5E6: case 0xA5EA: case 0xA5EE: case 0xA5F2: case 0xA5F6:
 		case 0xA5FA: case 0xA646:
@@ -3188,6 +3203,66 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xAB43:   /* PPWrite: write to PPP. */
 		r->d[0] = kNoErr;
 		return 0;
+	}
+
+	/* Printing Manager traps (CLASSIC: PrGlue dispatch, classic_printing.c). */
+	switch (word) {
+	case 0xA8FD:   /* PrGlueDispatch: Printing Manager dispatch. D0 = selector. */
+		return classic_printing_dispatch(r, r->d[0]);
+	}
+
+	/* TextEdit traps (CLASSIC: classic_textedit.c). */
+	switch (word) {
+	case 0xA9CC:   /* TEInit: initialize TextEdit. */
+	case 0xA9CD:   /* TEDispose: dispose TextEdit record. */
+	case 0xA9D6:   /* TEIdle: blink caret. */
+	case 0xA9D7:   /* TEKey: handle key press. */
+	case 0xA9D8:   /* TEClick: handle mouse click. */
+	case 0xA9CF:   /* TESetText: set text. */
+	case 0xA9CB:   /* TEGetText: get text handle. */
+	case 0xA9D0:   /* TEUpdate: update display. */
+	case 0xA9DB:   /* TESetSelect: set selection. */
+	case 0xA9DD:   /* TEScroll: scroll text. */
+	case 0xA9DE:   /* TEInsert: insert text. */
+	case 0xA9DF:   /* TESetAlignment: set alignment. */
+		return classic_textedit_dispatch(r, word);
+	}
+
+	/* Script Manager traps (CLASSIC: ScriptUtil dispatch, classic_script.c). */
+	switch (word) {
+	case 0xA8B5:   /* ScriptUtil: script dispatch. D0 = selector. */
+		return classic_script_dispatch(r, r->d[0]);
+	}
+
+	/* Alias Manager traps (CLASSIC: classic_alias.c). */
+	switch (word) {
+	case 0xA431:   /* FSNewAlias: create alias record. */
+	case 0xA432:   /* FSResolveAlias: resolve alias to file. */
+	case 0xA433:   /* FSGetAliasInfo: get alias info. */
+	case 0xA434:   /* GetAliasSize: get alias record size. */
+		return classic_alias_dispatch(r, word);
+	}
+
+	/* Help Manager traps (CLASSIC: classic_help.c). */
+	switch (word) {
+	case 0xA435:   /* HMShowBalloon: show help balloon. */
+	case 0xA436:   /* HMHideBalloon: hide help balloon. */
+	case 0xA437:   /* HMGetHelpMenu: get help menu handle. */
+	case 0xA438:   /* HMUpdate: update help balloons. */
+		return classic_help_dispatch(r, word);
+	}
+
+	/* Edition Manager traps (CLASSIC: classic_edition.c). */
+	switch (word) {
+	case 0xA439:   /* EditionNew: create edition container. */
+	case 0xA43A:   /* EditionOpen: open edition container. */
+	case 0xA43B:   /* EditionClose: close edition container. */
+	case 0xA43D:   /* EditionRead: read edition data. */
+	case 0xA43E:   /* EditionWrite: write edition data. */
+	case 0xA43F:   /* EditionScroll: scroll edition window. */
+	case 0xA440:   /* EditionGetFormat: get edition format. */
+	case 0xA441:   /* EditionSetFormat: set edition format. */
+		return classic_edition_dispatch(r, word);
 	}
 
 	/* Appearance Manager traps (CLASSIC: Mac OS 8.5+ appearance/theme stubs,

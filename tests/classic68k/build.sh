@@ -54,6 +54,24 @@ clang $CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_scrap.m \
     -o tests/classic68k/build/classic_scrap.o
 clang $CFLAGS -c $ROOT/src/classic68k/classic_network.c \
     -o tests/classic68k/build/classic_network.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_lists.c \
+    -o tests/classic68k/build/classic_lists.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_sane.c \
+    -o tests/classic68k/build/classic_sane.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_printing.c \
+    -o tests/classic68k/build/classic_printing.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_textedit.c \
+    -o tests/classic68k/build/classic_textedit.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_script.c \
+    -o tests/classic68k/build/classic_script.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_alias.c \
+    -o tests/classic68k/build/classic_alias.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_help.c \
+    -o tests/classic68k/build/classic_help.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_edition.c \
+    -o tests/classic68k/build/classic_edition.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_appleevents.c \
+    -o tests/classic68k/build/classic_appleevents.o
 
 # Phase 2 proof of concept.
 clang $CFLAGS -c tests/classic68k/test_po.c \
@@ -88,6 +106,15 @@ clang -arch arm64 -o tests/classic68k/build/test_classic3 \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
   tests/classic68k/build/classic_network.o \
+  tests/classic68k/build/classic_lists.o \
+  tests/classic68k/build/classic_sane.o \
+  tests/classic68k/build/classic_printing.o \
+  tests/classic68k/build/classic_textedit.o \
+  tests/classic68k/build/classic_script.o \
+  tests/classic68k/build/classic_alias.o \
+  tests/classic68k/build/classic_help.o \
+  tests/classic68k/build/classic_edition.o \
+  tests/classic68k/build/classic_appleevents.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
@@ -114,6 +141,15 @@ clang -arch arm64 -o tests/classic68k/build/test_gui \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
   tests/classic68k/build/classic_network.o \
+  tests/classic68k/build/classic_lists.o \
+  tests/classic68k/build/classic_sane.o \
+  tests/classic68k/build/classic_printing.o \
+  tests/classic68k/build/classic_textedit.o \
+  tests/classic68k/build/classic_script.o \
+  tests/classic68k/build/classic_alias.o \
+  tests/classic68k/build/classic_help.o \
+  tests/classic68k/build/classic_edition.o \
+  tests/classic68k/build/classic_appleevents.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
@@ -140,6 +176,15 @@ clang -arch arm64 -o tests/classic68k/build/test_real \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
   tests/classic68k/build/classic_network.o \
+  tests/classic68k/build/classic_lists.o \
+  tests/classic68k/build/classic_sane.o \
+  tests/classic68k/build/classic_printing.o \
+  tests/classic68k/build/classic_textedit.o \
+  tests/classic68k/build/classic_script.o \
+  tests/classic68k/build/classic_alias.o \
+  tests/classic68k/build/classic_help.o \
+  tests/classic68k/build/classic_edition.o \
+  tests/classic68k/build/classic_appleevents.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
