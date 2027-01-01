@@ -70,7 +70,15 @@ struct classic_qd_draw_op {
 	uint32_t type;   /* 0=DrawString, 1=DrawText, 2=DrawChar, 3=FrameRect,
 	                  4=PaintRect, 5=EraseRect, 6=InvertRect, 7=FillRect,
 	                  8=FrameOval, 9=PaintOval, 10=EraseOval, 11=InvertOval,
-	                  12=FillOval, 13=LineTo, 14=MoveTo */
+	                  12=FillOval, 13=LineTo, 14=MoveTo,
+	                  15=FrameRoundRect, 16=PaintRoundRect, 17=EraseRoundRect,
+	                  18=InvertRoundRect, 19=FillRoundRect,
+	                  20=FrameArc, 21=PaintArc, 22=EraseArc, 23=InvertArc,
+	                  24=FillArc,
+	                  25=FramePoly, 26=PaintPoly, 27=ErasePoly, 28=InvertPoly,
+	                  29=FillPoly,
+	                  30=FrameRgn, 31=PaintRgn, 32=EraseRgn, 33=InvertRgn,
+	                  34=FillRgn, 35=CopyRgn */
 	char   text[256];
 	uint32_t len;
 	uint32_t pc;     /* trap PC for tracing */
@@ -97,6 +105,7 @@ struct classic_qd_graf_state {
 	int16_t  txt_size;   /* text size */
 	int16_t  txt_face;   /* text face (style) */
 	int16_t  txt_mode;   /* text mode */
+	int16_t  clip_rect[4]; /* clip rectangle (top, left, bottom, right) */
 };
 
 /* Maximum tracked windows and drawing operations. */
@@ -177,6 +186,14 @@ int classic_qd_text_face(int16_t face);
 /* Set text mode. */
 int classic_qd_text_mode(int16_t mode);
 
+/* ---- QuickDraw clipping ---- */
+
+/* Set the clip rectangle (top, left, bottom, right). */
+int classic_qd_cliprect(int16_t top, int16_t left, int16_t bottom, int16_t right);
+
+/* Get the clip rectangle. */
+void classic_qd_getclip(int16_t *top, int16_t *left, int16_t *bottom, int16_t *right);
+
 /* ---- QuickDraw shape drawing ---- */
 
 /* Frame rectangle.  A0 = rect ptr. */
@@ -208,6 +225,69 @@ int classic_qd_invert_oval(uint32_t rect_ptr);
 
 /* Fill oval.  A0 = rect ptr (bounding rect). */
 int classic_qd_fill_oval(uint32_t rect_ptr);
+
+/* Frame rounded rectangle.  A0 = rect ptr, D0 = oval width, D1 = oval height. */
+int classic_qd_frame_round_rect(uint32_t rect_ptr, int16_t oval_w, int16_t oval_h);
+
+/* Paint rounded rectangle.  A0 = rect ptr, D0 = oval width, D1 = oval height. */
+int classic_qd_paint_round_rect(uint32_t rect_ptr, int16_t oval_w, int16_t oval_h);
+
+/* Erase rounded rectangle.  A0 = rect ptr, D0 = oval width, D1 = oval height. */
+int classic_qd_erase_round_rect(uint32_t rect_ptr, int16_t oval_w, int16_t oval_h);
+
+/* Invert rounded rectangle.  A0 = rect ptr, D0 = oval width, D1 = oval height. */
+int classic_qd_invert_round_rect(uint32_t rect_ptr, int16_t oval_w, int16_t oval_h);
+
+/* Fill rounded rectangle.  A0 = rect ptr, D0 = oval width, D1 = oval height. */
+int classic_qd_fill_round_rect(uint32_t rect_ptr, int16_t oval_w, int16_t oval_h);
+
+/* Frame arc.  A0 = bounding rect, D0 = start angle, D1 = arc angle. */
+int classic_qd_frame_arc(uint32_t rect_ptr, int16_t start_angle, int16_t arc_angle);
+
+/* Paint arc.  A0 = bounding rect, D0 = start angle, D1 = arc angle. */
+int classic_qd_paint_arc(uint32_t rect_ptr, int16_t start_angle, int16_t arc_angle);
+
+/* Erase arc.  A0 = bounding rect, D0 = start angle, D1 = arc angle. */
+int classic_qd_erase_arc(uint32_t rect_ptr, int16_t start_angle, int16_t arc_angle);
+
+/* Invert arc.  A0 = bounding rect, D0 = start angle, D1 = arc angle. */
+int classic_qd_invert_arc(uint32_t rect_ptr, int16_t start_angle, int16_t arc_angle);
+
+/* Fill arc.  A0 = bounding rect, D0 = start angle, D1 = arc angle. */
+int classic_qd_fill_arc(uint32_t rect_ptr, int16_t start_angle, int16_t arc_angle);
+
+/* Frame polygon.  A0 = poly handle. */
+int classic_qd_frame_poly(uint32_t poly_handle);
+
+/* Paint polygon.  A0 = poly handle. */
+int classic_qd_paint_poly(uint32_t poly_handle);
+
+/* Erase polygon.  A0 = poly handle. */
+int classic_qd_erase_poly(uint32_t poly_handle);
+
+/* Invert polygon.  A0 = poly handle. */
+int classic_qd_invert_poly(uint32_t poly_handle);
+
+/* Fill polygon.  A0 = poly handle. */
+int classic_qd_fill_poly(uint32_t poly_handle);
+
+/* Frame region.  A0 = region handle. */
+int classic_qd_frame_rgn(uint32_t rgn_handle);
+
+/* Paint region.  A0 = region handle. */
+int classic_qd_paint_rgn(uint32_t rgn_handle);
+
+/* Erase region.  A0 = region handle. */
+int classic_qd_erase_rgn(uint32_t rgn_handle);
+
+/* Invert region.  A0 = region handle. */
+int classic_qd_invert_rgn(uint32_t rgn_handle);
+
+/* Fill region.  A0 = region handle. */
+int classic_qd_fill_rgn(uint32_t rgn_handle);
+
+/* Copy region.  A0 = source region handle, D0 = dest region handle. */
+int classic_qd_copy_rgn(uint32_t src_rgn, uint32_t dst_rgn);
 
 /* ScrollRect: scroll rectangle (A0=rect, D0=dh, D1=dv). */
 int classic_qd_scroll_rect(uint32_t rect_ptr, int16_t dh, int16_t dv);

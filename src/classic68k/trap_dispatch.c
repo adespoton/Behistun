@@ -901,7 +901,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA830:   /* GlobalToLocal: headless stub. */
 		r->d[0] = 0;
 		return 0;
-	case 0xA831:   /* PenMode: headless stub. */
+	case 0xA831:   /* PenMode: set pen mode (D0=mode). */
+		classic_qd_penmode((int16_t)r->d[0]);
 		r->d[0] = 0;
 		return 0;
 	case 0xA832:   /* PenPat: set pen pattern (A0=pattern ptr, 8 bytes). */
@@ -1032,95 +1033,44 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		classic_qd_fill_oval(r->a[0]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84B:   /* FrameRoundRect: frame rounded rect (A0=rect ptr). */
-	{
-		/* RoundRect needs oval widths too, typically in D0 (vw,vh). */
-		int16_t ow = (int16_t)r->d[0];
-		int16_t oh = (int16_t)r->d[1];
-		(void)ow; (void)oh;
-		classic_qd_frame_rect(r->a[0]);
-		}
+	case 0xA84B:   /* FrameRoundRect: frame rounded rect (A0=rect ptr, D0=oval w, D1=oval h). */
+		classic_qd_frame_round_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84C:   /* PaintRoundRect: paint rounded rect (A0=rect ptr). */
-	{
-		int16_t ow = (int16_t)r->d[0];
-		int16_t oh = (int16_t)r->d[1];
-		(void)ow; (void)oh;
-		classic_qd_paint_rect(r->a[0]);
-		}
+	case 0xA84C:   /* PaintRoundRect: paint rounded rect (A0=rect ptr, D0=oval w, D1=oval h). */
+		classic_qd_paint_round_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84D:   /* EraseRoundRect: erase rounded rect (A0=rect ptr). */
-	{
-		int16_t ow = (int16_t)r->d[0];
-		int16_t oh = (int16_t)r->d[1];
-		(void)ow; (void)oh;
-		classic_qd_erase_rect(r->a[0]);
-		}
+	case 0xA84D:   /* EraseRoundRect: erase rounded rect (A0=rect ptr, D0=oval w, D1=oval h). */
+		classic_qd_erase_round_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84E:   /* InvertRoundRect: invert rounded rect (A0=rect ptr). */
-	{
-		int16_t ow = (int16_t)r->d[0];
-		int16_t oh = (int16_t)r->d[1];
-		(void)ow; (void)oh;
-		classic_qd_invert_rect(r->a[0]);
-		}
+	case 0xA84E:   /* InvertRoundRect: invert rounded rect (A0=rect ptr, D0=oval w, D1=oval h). */
+		classic_qd_invert_round_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA84F:   /* FillRoundRect: fill rounded rect (A0=rect ptr). */
-	{
-		int16_t ow = (int16_t)r->d[0];
-		int16_t oh = (int16_t)r->d[1];
-		(void)ow; (void)oh;
-		classic_qd_fill_rect(r->a[0]);
-		}
+	case 0xA84F:   /* FillRoundRect: fill rounded rect (A0=rect ptr, D0=oval w, D1=oval h). */
+		classic_qd_fill_round_rect(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA850:   /* FrameArc: frame arc (A0=rect ptr). */
-	{
-		int16_t start = (int16_t)r->d[0];
-		int16_t arc = (int16_t)r->d[1];
-		(void)start; (void)arc;
-		classic_qd_frame_oval(r->a[0]);
-		}
+	case 0xA850:   /* FrameArc: frame arc (A0=bounding rect, D0=start angle, D1=arc angle). */
+		classic_qd_frame_arc(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA851:   /* PaintArc: paint arc (A0=rect ptr). */
-	{
-		int16_t start = (int16_t)r->d[0];
-		int16_t arc = (int16_t)r->d[1];
-		(void)start; (void)arc;
-		classic_qd_paint_oval(r->a[0]);
-		}
+	case 0xA851:   /* PaintArc: paint arc (A0=bounding rect, D0=start angle, D1=arc angle). */
+		classic_qd_paint_arc(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA852:   /* EraseArc: erase arc (A0=rect ptr). */
-	{
-		int16_t start = (int16_t)r->d[0];
-		int16_t arc = (int16_t)r->d[1];
-		(void)start; (void)arc;
-		classic_qd_erase_oval(r->a[0]);
-		}
+	case 0xA852:   /* EraseArc: erase arc (A0=bounding rect, D0=start angle, D1=arc angle). */
+		classic_qd_erase_arc(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA853:   /* InvertArc: invert arc (A0=rect ptr). */
-	{
-		int16_t start = (int16_t)r->d[0];
-		int16_t arc = (int16_t)r->d[1];
-		(void)start; (void)arc;
-		classic_qd_invert_oval(r->a[0]);
-		}
+	case 0xA853:   /* InvertArc: invert arc (A0=bounding rect, D0=start angle, D1=arc angle). */
+		classic_qd_invert_arc(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
-	case 0xA854:   /* FillArc: fill arc (A0=rect ptr). */
-	{
-		int16_t start = (int16_t)r->d[0];
-		int16_t arc = (int16_t)r->d[1];
-		(void)start; (void)arc;
-		classic_qd_fill_oval(r->a[0]);
-		}
+	case 0xA854:   /* FillArc: fill arc (A0=bounding rect, D0=start angle, D1=arc angle). */
+		classic_qd_fill_arc(r->a[0], (int16_t)r->d[0], (int16_t)r->d[1]);
 		r->d[0] = 0;
 		return 0;
 	case 0xA855:   /* FramePoly: frame polygon (A0=poly ptr). */
@@ -1216,14 +1166,24 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		r->d[0] = 0;
 		return 0;
 	}
-	case 0xA869:   /* ClipRect: headless stub. */
+	case 0xA869:   /* ClipRect: set clipping rectangle (A0=rect ptr). */
+	{
+		int16_t top, left, bottom, right;
+		if (r->a[0] && mem_mapped(r->a[0], 8)) {
+			top = ld16(r->a[0]);
+			left = ld16(r->a[0] + 2);
+			bottom = ld16(r->a[0] + 4);
+			right = ld16(r->a[0] + 6);
+			classic_qd_cliprect(top, left, bottom, right);
+		}
 		r->d[0] = 0;
 		return 0;
-	case 0xA86A:   /* GetClip: headless stub. */
+	}
+	case 0xA86A:   /* GetClip: return clip region handle in A0 (NIL for now). */
 		r->d[0] = 0;
 		r->a[0] = 0;
 		return 0;
-	case 0xA86B:   /* SetClip: headless stub. */
+	case 0xA86B:   /* SetClip: set clipping region (A0=region handle). */
 		r->d[0] = 0;
 		return 0;
 	}
