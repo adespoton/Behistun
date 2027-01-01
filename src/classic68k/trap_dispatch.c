@@ -42,6 +42,7 @@
 #include "classic_appleevents.h" /* classic_appleevents_* */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <AudioToolbox/AudioServices.h>
 
@@ -675,8 +676,8 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 	case 0xA8E7:   /* GetBackColor: return background color in D0. */
 		r->d[0] = (uint32_t)(uint16_t)classic_qd_get_backcolor();
 		return 0;
-	case 0xA804:   /* Random: headless stub. */
-		r->d[0] = 0;
+	case 0xA804:   /* Random: return a random number. */
+		r->d[0] = (uint32_t)(rand() & 0x7FFF);
 		return 0;
 	case 0xA805:   /* AddPt: A0=pt1, A1=pt2. Add pt2 to pt1. */
 		if (r->a[0] && r->a[1] && mem_mapped(r->a[0], 4) && mem_mapped(r->a[1], 4)) {
