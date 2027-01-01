@@ -52,6 +52,8 @@ clang $CFLAGS -c $ROOT/src/classic68k/classic_time.c \
     -o tests/classic68k/build/classic_time.o
 clang $CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_scrap.m \
     -o tests/classic68k/build/classic_scrap.o
+clang $CFLAGS -c $ROOT/src/classic68k/classic_network.c \
+    -o tests/classic68k/build/classic_network.o
 
 # Phase 2 proof of concept.
 clang $CFLAGS -c tests/classic68k/test_po.c \
@@ -85,6 +87,7 @@ clang -arch arm64 -o tests/classic68k/build/test_classic3 \
   tests/classic68k/build/classic_sound.o \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
+  tests/classic68k/build/classic_network.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
@@ -110,6 +113,7 @@ clang -arch arm64 -o tests/classic68k/build/test_gui \
   tests/classic68k/build/classic_sound.o \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
+  tests/classic68k/build/classic_network.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
@@ -135,6 +139,7 @@ clang -arch arm64 -o tests/classic68k/build/test_real \
   tests/classic68k/build/classic_sound.o \
   tests/classic68k/build/classic_time.o \
   tests/classic68k/build/classic_scrap.o \
+  tests/classic68k/build/classic_network.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 

@@ -30,6 +30,7 @@
 #include "classic_sound.h" /* classic_sound_* */
 #include "classic_time.h"  /* classic_time_* */
 #include "classic_scrap.h" /* classic_scrap_* */
+#include "classic_network.h" /* classic_network_* */
 
 #include <stdio.h>
 #include <string.h>
@@ -3096,6 +3097,111 @@ int classic_serve_classic_trap(struct classic_dispatch_ctx *ctx,
 		return 0;
 	case 0xA414:   /* SetDefaultOutputVolume: set default output volume. */
 		r->d[0] = 0;
+		return 0;
+	}
+
+	/* Network Manager traps (CLASSIC: Open Transport, MacTCP, DNS,
+	   AppleTalk NBP/PAP, PPP stubs, classic_network.c). */
+	switch (word) {
+	/* Open Transport (OTInitialise returns noErr; all others return
+	   kNoProvidersErr since no providers are available). */
+	case 0xAB00:   /* OTInitialise: initialise Open Transport. */
+		r->d[0] = classic_network_ot_initialise();
+		return 0;
+	case 0xAB01:   /* OTOpenProvider: open a provider. */
+	case 0xAB02:   /* OTCreateConfiguration: create a configuration. */
+	case 0xAB03:   /* OTCreateEndpoint: create an endpoint. */
+	case 0xAB04:   /* OTBind: bind an endpoint to an address. */
+	case 0xAB05:   /* OTListen: listen for a connection. */
+	case 0xAB06:   /* OTAccept: accept a connection. */
+	case 0xAB07:   /* OTConnect: connect to a remote endpoint. */
+	case 0xAB08:   /* OTSnd: send data. */
+	case 0xAB09:   /* OTRcv: receive data. */
+	case 0xAB0A:   /* OTCloseProvider: close a provider. */
+	case 0xAB0B:   /* OTGetEndpointAddress: get endpoint address. */
+		r->d[0] = kNoProvidersErr;
+		return 0;
+
+	/* MacTCP (TCPCreate returns a refnum; others accept the call). */
+	case 0xAB10:   /* MacTCPInit: initialise MacTCP. */
+		r->d[0] = classic_network_mactcp_init();
+		return 0;
+	case 0xAB11:   /* TCPCreate: allocate a stream refnum. */
+		r->d[0] = classic_network_tcp_create();
+		return 0;
+	case 0xAB12:   /* TCPOpen: open a stream (active/passive). */
+		r->d[0] = classic_network_tcp_open();
+		return 0;
+	case 0xAB13:   /* TCPSend: queue data for sending. */
+		r->d[0] = classic_network_tcp_send();
+		return 0;
+	case 0xAB14:   /* TCPReceive: read available data. */
+		r->d[0] = classic_network_tcp_receive();
+		return 0;
+	case 0xAB15:   /* TCPClose: close a stream. */
+		r->d[0] = classic_network_tcp_close();
+		return 0;
+	case 0xAB16:   /* TCPStatus: return stream state. */
+		r->d[0] = classic_network_tcp_status();
+		return 0;
+	case 0xAB17:   /* UDPCreate: allocate a UDP socket refnum. */
+		r->d[0] = classic_network_udp_create();
+		return 0;
+	case 0xAB18:   /* UDPSend: send a UDP datagram. */
+		r->d[0] = classic_network_udp_send();
+		return 0;
+	case 0xAB19:   /* UDPReceive: read a UDP datagram. */
+		r->d[0] = classic_network_udp_receive();
+		return 0;
+	case 0xAB1A:   /* UDPClose: close a UDP socket. */
+		r->d[0] = classic_network_udp_close();
+		return 0;
+
+	/* DNS resolver (StrToAddr/AddrToStr resolve via host DNS). */
+	case 0xAB20:   /* StrToAddr: resolve hostname to IP. */
+		r->d[0] = classic_network_str_to_addr();
+		return 0;
+	case 0xAB21:   /* AddrToStr: convert IP to hostname. */
+		r->d[0] = classic_network_addr_to_str();
+		return 0;
+
+	/* AppleTalk NBP (name binding protocol). */
+	case 0xAB22:   /* NBPLookup: look up a name. */
+	case 0xAB23:   /* NBPConfirm: confirm a name's address. */
+	case 0xAB24:   /* NBPRegister: register a name. */
+	case 0xAB25:   /* NBPRemove: remove a name. */
+		r->d[0] = kNoErr;
+		return 0;
+
+	/* AppleTalk PAP (printer access protocol). */
+	case 0xAB30:   /* PAPOpen: open a printer connection. */
+	case 0xAB31:   /* PAPClose: close a printer connection. */
+	case 0xAB32:   /* PAPRead: read from a printer. */
+	case 0xAB33:   /* PAPWrite: write to a printer. */
+		r->d[0] = kNoErr;
+		return 0;
+
+	/* PPP (Point-to-Point Protocol). */
+	case 0xAB40:   /* PPOpen: open a PPP connection. */
+	case 0xAB41:   /* PPClose: close a PPP connection. */
+	case 0xAB42:   /* PPRead: read from PPP. */
+	case 0xAB43:   /* PPWrite: write to PPP. */
+		r->d[0] = kNoErr;
+		return 0;
+	}
+
+	/* Appearance Manager traps (CLASSIC: Mac OS 8.5+ appearance/theme stubs,
+	   all return noErr). */
+	switch (word) {
+	case 0xA96E:   /* AppearanceInit: initialize Appearance Manager. */
+	case 0xA96F:   /* AppearanceDispose: dispose Appearance Manager. */
+	case 0xA9AC:   /* ThemeButton: draw appearance button. */
+	case 0xA9AE:   /* ThemeCheckBox: draw appearance checkbox. */
+	case 0xA9C6:   /* ThemeRadioButton: draw appearance radio button. */
+	case 0xA9CA:   /* ThemeArrow: draw appearance arrow. */
+	case 0xA9F3:   /* ThemeDisclosureTriangle: draw disclosure triangle. */
+	case 0xA9F8:   /* AppearanceGetThemeInfo: get theme info. */
+		r->d[0] = kNoErr;
 		return 0;
 	}
 

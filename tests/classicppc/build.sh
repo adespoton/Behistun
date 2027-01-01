@@ -75,6 +75,8 @@ clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_time.c \
     -o tests/classicppc/build/classic68k_classic_time.o
 clang $CLASSIC68K_CFLAGS -x objective-c -c $ROOT/src/classic68k/classic_scrap.m \
     -o tests/classicppc/build/classic68k_classic_scrap.o
+clang $CLASSIC68K_CFLAGS -c $ROOT/src/classic68k/classic_network.c \
+    -o tests/classicppc/build/classic68k_classic_network.o
 
 # Copy trap registry so it can be found at runtime.
 cp $ROOT/src/classicppc/traps.tsv tests/classicppc/build/traps.tsv
@@ -108,6 +110,7 @@ clang -arch arm64 -o tests/classicppc/build/test_classicppc \
   tests/classicppc/build/classic68k_classic_sound.o \
   tests/classicppc/build/classic68k_classic_time.o \
   tests/classicppc/build/classic68k_classic_scrap.o \
+  tests/classicppc/build/classic68k_classic_network.o \
   $TRANS/build/lib/libppx.a \
   $SDK $FRAMEWORKS
 
